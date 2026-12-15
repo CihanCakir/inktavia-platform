@@ -71,6 +71,18 @@ public interface IPaymentModuleRemoteCall : IAizenRemoteCall
         [AizenRemoteCallHeader("Authorization")] string authorization,
         CancellationToken cancellationToken = default);
 
+    [AizenRemoteCallPost("/api/v1/payment/internal/service-request/preview-economics")]
+    Task<CalculateServiceRequestEconomicsRemoteCallResponse> PreviewServiceRequestEconomicsAsync(
+        [AizenRemoteCallBody] CalculateServiceRequestEconomicsRemoteCallRequest request,
+        [AizenRemoteCallHeader("Authorization")] string authorization,
+        CancellationToken cancellationToken = default);
+
+    [AizenRemoteCallPost("/api/v1/payment/internal/service-request/confirm-economics")]
+    Task<CalculateServiceRequestEconomicsRemoteCallResponse> ConfirmServiceRequestEconomicsAsync(
+        [AizenRemoteCallBody] CalculateServiceRequestEconomicsRemoteCallRequest request,
+        [AizenRemoteCallHeader("Authorization")] string authorization,
+        CancellationToken cancellationToken = default);
+
     /// <summary>
     /// BE-I1 — reads whether a provider has a split-eligible sub-merchant (a created/verified sub-merchant with a key).
     /// Pure read. Lets ServiceRequest surface eligibility (e.g. flag a non-payable provider) before the hard P8 gate.

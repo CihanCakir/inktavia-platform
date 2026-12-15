@@ -69,17 +69,41 @@ public sealed class CalculateServiceRequestEconomicsCommandHandler
         CalculateServiceRequestEconomicsCommand command, CancellationToken ct)
     {
         var request = command.Request;
+        OfferPaymentConsent.ValidateContext(request, command.ChangeOrder);
 
         // ── Idempotency (§8): an existing transaction for this key → return it, no second snapshot / MarkApplied ──
         var existing = await _transactions.GetByIdempotencyKeyAsync(request.IdempotencyKey, ct);
         if (existing is not null)
         {
             _logger.LogWarning("Duplicate P8 economics blocked. IdempotencyKey={Key}", request.IdempotencyKey);
+            if (existing.ContextId != request.ServiceRequestId || existing.ContextSubId != request.OfferId ||
+                existing.PayerProfileId != request.CustomerProfileId || existing.RecipientProfileId != request.ProviderProfileId)
+                throw new AizenBusinessException("Payment context mismatch.");
+            // Historical hosted intents may have been stamped Captured at form initialization.
+            if (existing.GatewayProvider == "iyzico" && string.IsNullOrWhiteSpace(existing.GatewayItemTransactionId))
+                throw new AizenBusinessException("Unverified hosted payment.");
+            if (!command.ChangeOrder)
+            {
+                if (existing.Status != PaymentTransactionStatus.Captured)
+                    throw new AizenBusinessException("Payment is no longer open.");
+                if (!command.PreviewOnly)
+                    OfferPaymentConsent.RequireMatch(request, existing.GrossAmount, existing.CurrencyCode);
+            }
+            decimal feeNet = 0m, feeVat = 0m;
             decimal feeGross = 0m;
             if (existing.EconomicsSnapshotId is { } snapId)
             {
                 var snap = await _snapshots.GetByIdAsync(snapId, ct);
                 feeGross = snap?.PlatformFeeGrossAmountSnapshot ?? 0m;
+                feeNet = snap?.PlatformFeeNetAmountSnapshot ?? 0m;
+                feeVat = snap?.PlatformFeeVatAmountSnapshot ?? 0m;
+                if (command.PreviewOnly && (snap is null || request.CurrencyCode != existing.CurrencyCode ||
+                    snap.CustomerTotalAmountSnapshot != existing.GrossAmount))
+                    throw new AizenBusinessException("Cannot verify the original payment.");
+            }
+            else if (command.PreviewOnly)
+            {
+                throw new AizenBusinessException("Missing payment snapshot.");
             }
             return new CalculateServiceRequestEconomicsRemoteCallResponse
             {
@@ -89,6 +113,8 @@ public sealed class CalculateServiceRequestEconomicsCommandHandler
                 CustomerTotalAmount   = existing.GrossAmount,
                 ProviderNetTotal      = existing.NetPayoutAmount,
                 PlatformFeeGross      = feeGross,
+                PlatformFeeNet        = feeNet,
+                PlatformFeeVat        = feeVat,
                 TransactionCommission = existing.CommissionAmount,
             };
         }
@@ -134,7 +160,7 @@ public sealed class CalculateServiceRequestEconomicsCommandHandler
         {
             // ── BE-S9 (§20.12): a LINE-level failure is audited to its own insert-only log (mirrors P5's non-Approved log;
             //    no snapshot is written on failure). The transaction-level path is unchanged. ──
-            if (core.LineProtectionFailed && core.LineProtectionResults is { Count: > 0 })
+            if (!command.PreviewOnly && core.LineProtectionFailed && core.LineProtectionResults is { Count: > 0 })
             {
                 var eval = new LineProfitProtectionEvaluation(
                     Passed: false, State: core.Decision, Lines: core.LineProtectionResults,
@@ -161,6 +187,21 @@ public sealed class CalculateServiceRequestEconomicsCommandHandler
 
         // ── Persist the immutable snapshot first to materialise its Id (atomic — the handler is transactional) ──
         var snapshot = core.Snapshot;
+        if (command.PreviewOnly)
+            return new CalculateServiceRequestEconomicsRemoteCallResponse
+            {
+                Decision = core.Decision,
+                CustomerTotalAmount = core.CustomerTotalAmount,
+                PlatformFeeGross = core.PlatformFeeGross,
+                PlatformFeeNet = snapshot.PlatformFeeNetAmountSnapshot,
+                PlatformFeeVat = snapshot.PlatformFeeVatAmountSnapshot
+            };
+        if (!command.ChangeOrder)
+            OfferPaymentConsent.RequireMatch(request, core.CustomerTotalAmount, snapshot.CurrencyCodeSnapshot);
+
+        var gateway = _gatewayResolver.Resolve();
+        OfferPaymentConsent.RequireSynchronousCheckout(gateway);
+
         await _snapshots.AddAsync(snapshot, ct);
         await _snapshots.SaveChangesAsync(ct);
 
@@ -182,7 +223,6 @@ public sealed class CalculateServiceRequestEconomicsCommandHandler
             var authMode = PaymentAuthModeResolver.Resolve(request.CategoryCode, _authModeOptions.Value);
 
             // ── Escrow: gross = post-discount CustomerTotal, split = ProviderNet, fed the sub-merchant key (BE-I1) ──
-            var gateway = _gatewayResolver.Resolve();
             var context = TransactionContext.ForServiceRequest(request.ServiceRequestId, request.OfferId);
             var init = await gateway.InitiateCheckoutAsync(new CheckoutInitInput
             {
@@ -200,8 +240,7 @@ public sealed class CalculateServiceRequestEconomicsCommandHandler
                 Description            = $"Service payment — {request.IdempotencyKey}",
             }, ct);
 
-            if (!init.IsSuccess)
-                throw new AizenBusinessException((int)PaymentErrorCode.GatewayInitiationFailed);
+            OfferPaymentConsent.RequireCapture(init);
 
             var transactionCode = $"TXN-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid():N}"[..24];
             transaction[0] = PaymentTransactionEntity.Create(

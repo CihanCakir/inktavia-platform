@@ -31,6 +31,7 @@ public sealed class IyzicoMarketplacePaymentGatewayProvider : IPaymentGatewayPro
     private readonly ILogger<IyzicoMarketplacePaymentGatewayProvider> _logger;
 
     public string ProviderKey => "iyzico";
+    public bool SupportsCaptureAtInit => false;
 
     public IyzicoMarketplacePaymentGatewayProvider(
         IyzicoHttpClient client,

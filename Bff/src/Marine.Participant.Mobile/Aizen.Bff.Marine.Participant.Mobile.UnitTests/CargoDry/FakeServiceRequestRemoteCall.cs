@@ -49,6 +49,7 @@ internal sealed class FakeServiceRequestRemoteCall : IServiceRequestRemoteCall
     public Task<AizenApiResponse<GetServiceRequestOffersForOwnerResponse>> GetOwnerOffers(long serviceRequestId) => throw new NotImplementedException();
     public Task<AizenApiResponse<GetServiceRequestOfferForOwnerResponse>> GetOwnerOffer(long serviceRequestId, long offerId) => throw new NotImplementedException();
     public Task<AizenApiResponse<RejectServiceRequestOfferResponse>> RejectOwnerOffer(long serviceRequestId, long offerId, RejectServiceRequestOfferRequest request) => throw new NotImplementedException();
+    public Task<AizenApiResponse<ServiceRequestPaymentPreviewResponse>> PreviewOwnerOffer(long serviceRequestId, long offerId) => throw new NotImplementedException();
     public Task<AizenApiResponse<AcceptServiceRequestOfferResponse>> AcceptOwnerOffer(long serviceRequestId, long offerId, AcceptServiceRequestOfferRequest request) => throw new NotImplementedException();
     public Task<AizenApiResponse<GetServiceRequestPaymentStatusForOwnerResponse>> GetOwnerPaymentStatus(long serviceRequestId) => throw new NotImplementedException();
     public Task<AizenApiResponse<ApproveServiceRequestCompletionResponse>> ApproveOwnerCompletion(long serviceRequestId, ApproveServiceRequestCompletionRequest request) => throw new NotImplementedException();

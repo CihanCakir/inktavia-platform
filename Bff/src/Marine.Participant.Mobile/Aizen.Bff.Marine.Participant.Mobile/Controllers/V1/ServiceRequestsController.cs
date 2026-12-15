@@ -140,17 +140,28 @@ public sealed class ServiceRequestsController : AizenWebApiController
 
     // ── BE_MO3 — owner accept + pay + status (money moves) ──────────────────────────────────────────────
 
+    [HttpGet("{serviceRequestId:long}/offers/{offerId:long}/payment-preview")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType(typeof(MobilePaymentPreviewDto), StatusCodes.Status200OK)]
+    public async Task<AizenApiResponse<MobilePaymentPreviewDto>> PreviewOffer(
+        [FromRoute] long serviceRequestId, [FromRoute] long offerId, CancellationToken ct)
+    {
+        var result = await _cqrs.ProcessAsync(new PreviewMobileOfferQuery(serviceRequestId, offerId), ct);
+        return SetResponse(result);
+    }
+
     /// <summary>Accept a received offer → the module runs BE-P8 economics + escrow and captures at accept (manual
     /// gateway in dev; iyzico when the P9 keys are present). Returns the accepted offer's SR + the payment status
     /// right after accept (dev/manual → already Paid). A blocked accept (Rejected/ConfigError) surfaces as an error
-    /// — no half-accepted, unpaid SR. Owner-gated; amounts are server-owned (the body is empty).</summary>
+    /// — no half-accepted, unpaid SR. Owner-gated; amounts are server-owned (the confirmed total is checked).</summary>
     [HttpPost("{serviceRequestId:long}/offers/{offerId:long}/accept")]
     [ProducesResponseType(typeof(MobileAcceptOfferResultDto), StatusCodes.Status200OK)]
     public async Task<AizenApiResponse<MobileAcceptOfferResultDto>> AcceptOffer(
-        [FromRoute] long serviceRequestId, [FromRoute] long offerId, CancellationToken ct)
+        [FromRoute] long serviceRequestId, [FromRoute] long offerId,
+        [FromBody] MobilePaymentConsent consent, CancellationToken ct)
     {
         var result = await _cqrs.ProcessAsync(
-            new AcceptMobileServiceRequestOfferCommand(serviceRequestId, offerId), ct);
+            new AcceptMobileServiceRequestOfferCommand(serviceRequestId, offerId, consent), ct);
         return SetResponse(result);
     }
 

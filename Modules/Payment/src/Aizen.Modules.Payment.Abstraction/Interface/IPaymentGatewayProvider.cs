@@ -14,6 +14,9 @@ public interface IPaymentGatewayProvider
     /// <summary>Unique gateway identifier — matches PAYMENT_GATEWAY_ACTIVE value.</summary>
     string ProviderKey { get; }
 
+    /// <summary>Explicit opt-in for paths that cannot resume after a hosted checkout or webhook.</summary>
+    bool SupportsCaptureAtInit { get; }
+
     /// <summary>Initiate a checkout / payment intent. Returns redirect/embed URL and gateway reference.</summary>
     Task<CheckoutInitResult> InitiateCheckoutAsync(CheckoutInitInput input, CancellationToken ct = default);
 

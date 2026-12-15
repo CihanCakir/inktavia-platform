@@ -24,6 +24,8 @@ public sealed class CalculateServiceRequestEconomicsRemoteCallResponse
     public long?   EconomicsSnapshotId    { get; init; }
     public long?   ResolvedProviderPlanId { get; init; }
 
+    public decimal PlatformFeeNet { get; init; }
+    public decimal PlatformFeeVat { get; init; }
     public decimal CustomerTotalAmount    { get; init; }   // = escrow gross
     public decimal ProviderNetTotal       { get; init; }   // = escrow split target
     public decimal PlatformFeeGross       { get; init; }

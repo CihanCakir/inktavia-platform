@@ -84,9 +84,12 @@ public interface IServiceRequestRemoteCall : IAizenRemoteCall
         long serviceRequestId, long offerId, [AizenRemoteCallBody] RejectServiceRequestOfferRequest request);
 
     // ── BE_MO3 — owner accept + pay + status ────────────────────────────────────────────────────────────
+    [AizenRemoteCallGet("/api/v1/service-requests/{serviceRequestId}/offers/{offerId}/payment-preview")]
+    Task<AizenApiResponse<ServiceRequestPaymentPreviewResponse>> PreviewOwnerOffer(long serviceRequestId, long offerId);
+
     // Accept a received offer → module runs BE-P8 economics + escrow (capture-at-accept) BEFORE committing; on
-    // Rejected/ConfigError it throws (no half-accept). The module accept does NOT owner-gate, so the BFF gates
-    // ownership (EnsureOwnedAsync) before proxying. Amounts are server-owned; the body carries only the offerId.
+    // Rejected/ConfigError it throws (no half-accept). The module and BFF both check
+    // ownership. Consent is a precondition, never a price override.
     [AizenRemoteCallPatch("/api/v1/service-requests/{serviceRequestId}/offers/{offerId}/accept")]
     Task<AizenApiResponse<AcceptServiceRequestOfferResponse>> AcceptOwnerOffer(
         long serviceRequestId, long offerId, [AizenRemoteCallBody] AcceptServiceRequestOfferRequest request);

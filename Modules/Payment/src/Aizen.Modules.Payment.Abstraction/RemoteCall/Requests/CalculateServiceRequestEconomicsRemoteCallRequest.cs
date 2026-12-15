@@ -10,6 +10,8 @@ namespace Aizen.Modules.Payment.Abstraction.RemoteCall.Requests;
 /// </summary>
 public sealed class CalculateServiceRequestEconomicsRemoteCallRequest
 {
+    public decimal? ExpectedTotal { get; init; }
+    public string? ExpectedCurrencyCode { get; init; }
     public required string IdempotencyKey    { get; init; }   // SR-{srId}-OFFER-{offerId}
     public required long   ServiceRequestId  { get; init; }
     public required long   OfferId           { get; init; }

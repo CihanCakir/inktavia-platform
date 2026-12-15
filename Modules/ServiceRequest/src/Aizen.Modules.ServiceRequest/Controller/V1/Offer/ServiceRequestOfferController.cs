@@ -65,11 +65,23 @@ public sealed class ServiceRequestOfferController : AizenWebApiController
         return SetResponse(result);
     }
 
+    [HttpGet("{offerId:long}/payment-preview")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<AizenApiResponse<ServiceRequestPaymentPreviewResponse?>> PaymentPreview(
+        [FromRoute] long serviceRequestId, [FromRoute] long offerId, CancellationToken ct = default)
+    {
+        var result = await _cqrs.ProcessAsync<ServiceRequestPaymentPreviewResponse>(
+            new PreviewServiceRequestPayment(serviceRequestId, offerId), ct);
+        return SetResponse(result);
+    }
+
     [HttpPatch("{offerId:long}/accept")]
     [ProducesResponseType(typeof(AcceptServiceRequestOfferResponse), StatusCodes.Status200OK)]
     public async Task<AizenApiResponse<AcceptServiceRequestOfferResponse?>> Accept(
         [FromRoute] long serviceRequestId, [FromRoute] long offerId, [FromBody] AcceptServiceRequestOfferRequest req, CancellationToken ct = default)
     {
+        if (offerId != req.OfferId)
+            throw new Aizen.Core.Infrastructure.Exception.AizenBusinessException("Offer ID mismatch.");
         var result = await _cqrs.ProcessAsync<AcceptServiceRequestOfferResponse>(new AcceptServiceRequestOfferCommand(serviceRequestId, req), ct);
         return SetResponse(result);
     }
