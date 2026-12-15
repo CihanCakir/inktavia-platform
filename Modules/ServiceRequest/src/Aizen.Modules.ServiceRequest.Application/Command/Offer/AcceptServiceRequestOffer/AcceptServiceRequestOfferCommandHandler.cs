@@ -61,13 +61,9 @@ public sealed class AcceptServiceRequestOfferCommandHandler : AizenCommandHandle
         var rawToken     = _info.UserInfoAccessor.UserInfo.AccessToken; // forwarded to Payment module
         var prevStatus   = sr.Status;
 
-        // ── CargoDry supply v2 — ORDER MODEL: there is NO owner accept-and-pay step. Payment is captured at ORDER
-        // CREATION (platform-collected escrow) and the provider's accept is a DIRECT ASSIGNMENT
-        // (CreateCargoDrySupplyOfferCommand system-auto-accepts). A CARGODRY_SUPPLY offer must never be owner-accepted here. ──
-        if (string.Equals(sr.ServiceCategoryCode,
-                Abstraction.Constants.ServiceRequestServiceCategoryCodes.CargoDrySupply, StringComparison.OrdinalIgnoreCase))
-            throw new AizenBusinessException(
-                "CARGODRY_SUPPLY orders are paid at creation and assigned directly on provider accept — there is no owner accept step.");
+        RequirePayable(sr, offer, currentUserId);
+        if (request.Request.ExpectedTotal is not > 0m || string.IsNullOrWhiteSpace(request.Request.CurrencyCode))
+            throw new AizenBusinessException("Refresh the price and confirm the payment amount.");
 
         // ── BE-P8: acceptance economics + escrow BEFORE committing acceptance ──────────────────
         // Run the Payment combiner (plan → S7 commission → P3 fee → P5 gate → S8 snapshot → escrow).
@@ -77,8 +73,9 @@ public sealed class AcceptServiceRequestOfferCommandHandler : AizenCommandHandle
         var attributesByLineRef = await _pricingSnapshotResolver.ResolveForOfferAsync(offer, cancellationToken);
         // S4b — resolve each Travel line's derivation (+ denormalized city labels) to snapshot at acceptance.
         var travelByLineRef = await _travelSnapshotResolver.ResolveForOfferAsync(offer, cancellationToken);
-        var economicsRequest = BuildEconomicsRequest(sr, offer, attributesByLineRef, travelByLineRef);
-        var economics = await _paymentRemoteCall.CalculateServiceRequestEconomicsAsync(
+        var economicsRequest = BuildEconomicsRequest(sr, offer, attributesByLineRef, travelByLineRef,
+            request.Request.ExpectedTotal, request.Request.CurrencyCode);
+        var economics = await _paymentRemoteCall.ConfirmServiceRequestEconomicsAsync(
             economicsRequest, $"Bearer {rawToken}", cancellationToken);
 
         // BE-I1: a non-split-eligible provider is a distinct hard block (surface ProviderNotSplitEligible).
@@ -91,7 +88,7 @@ public sealed class AcceptServiceRequestOfferCommandHandler : AizenCommandHandle
                 (int)Aizen.Modules.Payment.Abstraction.Enum.PaymentErrorCode.ProviderNotSplitEligible);
         }
 
-        if (!economics.CanProceed)
+        if (!economics.CanProceed || economics.TransactionId is null || economics.CustomerTotalAmount != request.Request.ExpectedTotal)
         {
             _logger.LogWarning(
                 "Offer acceptance blocked for SR {SrId} Offer {OfferId}: {Decision} — {Reason}",
@@ -150,6 +147,19 @@ public sealed class AcceptServiceRequestOfferCommandHandler : AizenCommandHandle
     }
 
 
+    internal static void RequirePayable(ServiceRequestEntity sr, ServiceRequestOfferEntity offer, long userId)
+    {
+        if (userId <= 0 || sr.OwnerUserId != userId || offer.ServiceRequestId != sr.Id)
+            throw new AizenBusinessException("Offer not found.");
+        if (sr.PaymentTransactionId is not null ||
+            sr.Status is not (ServiceRequestStatus.Open or ServiceRequestStatus.WaitingForOffer or ServiceRequestStatus.OfferReceived) ||
+            offer.Status is not (ServiceRequestOfferStatus.Submitted or ServiceRequestOfferStatus.UnderReview) ||
+            offer.ExpiresAt <= DateTime.UtcNow ||
+            string.Equals(sr.ServiceCategoryCode, Abstraction.Constants.ServiceRequestServiceCategoryCodes.CargoDrySupply,
+                StringComparison.OrdinalIgnoreCase))
+            throw new AizenBusinessException("Offer is not payable.");
+    }
+
     // ── SR → Payment P8 request mapping (mirrors the S7 preview projection; Discount items excluded) ─────────
     /// <summary>
     /// Maps the accepted offer's priced lines to the BE-P8 acceptance-economics request. LineType/eligibility reuse the
@@ -160,7 +170,8 @@ public sealed class AcceptServiceRequestOfferCommandHandler : AizenCommandHandle
     public static CalculateServiceRequestEconomicsRemoteCallRequest BuildEconomicsRequest(
         ServiceRequestEntity sr, ServiceRequestOfferEntity offer,
         IReadOnlyDictionary<string, List<CalculateServiceRequestEconomicsAttributeDto>>? attributesByLineRef = null,
-        IReadOnlyDictionary<string, CalculateServiceRequestEconomicsTravelDto>? travelByLineRef = null)
+        IReadOnlyDictionary<string, CalculateServiceRequestEconomicsTravelDto>? travelByLineRef = null,
+        decimal? expectedTotal = null, string? expectedCurrencyCode = null)
     {
         // S3 — the frozen submit-time rate per source currency (empty for a TRY-only offer). Keyed by source currency.
         var fxByCurrency = offer.FxSnapshots
@@ -200,6 +211,8 @@ public sealed class AcceptServiceRequestOfferCommandHandler : AizenCommandHandle
 
         return new CalculateServiceRequestEconomicsRemoteCallRequest
         {
+            ExpectedTotal = expectedTotal,
+            ExpectedCurrencyCode = expectedCurrencyCode,
             IdempotencyKey    = $"SR-{sr.Id}-OFFER-{offer.Id}",
             ServiceRequestId  = sr.Id,
             OfferId           = offer.Id,

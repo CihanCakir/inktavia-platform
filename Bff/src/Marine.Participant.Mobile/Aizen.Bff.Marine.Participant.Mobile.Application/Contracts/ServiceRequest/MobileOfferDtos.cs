@@ -127,3 +127,18 @@ public sealed class MobilePaymentStatusDto
     public bool IsFailed  => string.Equals(Status, "Failed", StringComparison.OrdinalIgnoreCase)
                          || string.Equals(Status, "Cancelled", StringComparison.OrdinalIgnoreCase);
 }
+
+public sealed class MobilePaymentPreviewDto
+{
+    public decimal ServiceAmount { get; set; }
+    public decimal PlatformFeeNet { get; set; }
+    public decimal PlatformFeeVat { get; set; }
+    public decimal CustomerTotalAmount { get; set; }
+    public string CurrencyCode { get; set; } = default!;
+}
+
+public sealed class MobilePaymentConsent
+{
+    public decimal ExpectedTotal { get; set; }
+    public string? CurrencyCode { get; set; }
+}

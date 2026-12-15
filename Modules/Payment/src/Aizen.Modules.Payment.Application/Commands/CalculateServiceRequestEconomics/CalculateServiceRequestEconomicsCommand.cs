@@ -11,5 +11,7 @@ namespace Aizen.Modules.Payment.Application.Commands.CalculateServiceRequestEcon
 public sealed class CalculateServiceRequestEconomicsCommand
     : AizenCommand<CalculateServiceRequestEconomicsRemoteCallResponse>
 {
+    public bool ChangeOrder { get; init; }
+    public bool PreviewOnly { get; init; }
     public required CalculateServiceRequestEconomicsRemoteCallRequest Request { get; init; }
 }

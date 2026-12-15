@@ -14,6 +14,7 @@ public sealed class ManualPaymentGatewayProvider : IPaymentGatewayProvider
 {
     private readonly ILogger<ManualPaymentGatewayProvider> _logger;
     public string ProviderKey => "manual";
+    public bool SupportsCaptureAtInit => true;
 
     public ManualPaymentGatewayProvider(ILogger<ManualPaymentGatewayProvider> logger)
         => _logger = logger;

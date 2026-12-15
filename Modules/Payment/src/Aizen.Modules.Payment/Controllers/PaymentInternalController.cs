@@ -118,10 +118,20 @@ public sealed class PaymentInternalController : ControllerBase
     /// <summary>
     /// BE-P8 — acceptance-time economics: runs the §19.9 combiner and, on an approving decision, creates the escrow
     /// (gross = CustomerTotal, split = ProviderNet) + immutable snapshot and bumps applied-count once. Idempotent.
-    /// Called by ServiceRequest at offer acceptance; on Rejected/ConfigurationError the caller blocks acceptance.
+    /// Reserved for approved incremental change orders. Base offers use confirm-economics and require explicit consent.
     /// </summary>
     [HttpPost("service-request/calculate-economics")]
     public async Task<IActionResult> CalculateServiceRequestEconomics(
+        [FromBody] CalculateServiceRequestEconomicsRemoteCallRequest request, CancellationToken ct)
+        => Ok(await _sender.Send(new CalculateServiceRequestEconomicsCommand { Request = request, ChangeOrder = true }, ct));
+
+    [HttpPost("service-request/preview-economics")]
+    public async Task<IActionResult> PreviewServiceRequestEconomics(
+        [FromBody] CalculateServiceRequestEconomicsRemoteCallRequest request, CancellationToken ct)
+        => Ok(await _sender.Send(new CalculateServiceRequestEconomicsCommand { Request = request, PreviewOnly = true }, ct));
+
+    [HttpPost("service-request/confirm-economics")]
+    public async Task<IActionResult> ConfirmServiceRequestEconomics(
         [FromBody] CalculateServiceRequestEconomicsRemoteCallRequest request, CancellationToken ct)
         => Ok(await _sender.Send(new CalculateServiceRequestEconomicsCommand { Request = request }, ct));
 

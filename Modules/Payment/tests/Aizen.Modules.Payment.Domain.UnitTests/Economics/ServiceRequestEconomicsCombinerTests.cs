@@ -207,4 +207,17 @@ public sealed class ServiceRequestEconomicsCombinerTests
             42, "TRY", Array.Empty<ServiceRequestEconomicsLine>(), FeeRule(), Fee(), Policy(), At);
         act.Should().Throw<PaymentEconomicsInvariantException>();
     }
+
+    [Fact]
+    public void Offer510_IncludesBothPlatformFeeAndVatInCustomerTotal()
+    {
+        var line = ServiceLine(1000m, .15m, 150m) with { LineVat = 200m };
+        var result = Combine([line], Fee(99m, 19.80m, 118.80m));
+        result.CanProceed.Should().BeTrue();
+        result.Snapshot!.CustomerPayableServiceAmountSnapshot.Should().Be(1200m);
+        result.Snapshot.PlatformFeeNetAmountSnapshot.Should().Be(99m);
+        result.Snapshot.PlatformFeeVatAmountSnapshot.Should().Be(19.80m);
+        result.CustomerTotalAmount.Should().Be(1318.80m);
+        result.ProviderNetTotal.Should().Be(850m);
+    }
 }

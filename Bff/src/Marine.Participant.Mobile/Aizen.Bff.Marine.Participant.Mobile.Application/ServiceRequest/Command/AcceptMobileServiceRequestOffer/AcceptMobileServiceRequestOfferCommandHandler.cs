@@ -12,7 +12,7 @@ namespace Aizen.Bff.Marine.Participant.Mobile.Application.ServiceRequest;
 /// The owner accepts a received offer → money moves (BE_MO3). The module accept runs BE-P8 (plan → S7 → P3 fee →
 /// P5 gate → S8 snapshot → escrow) and captures at accept via the DI-selected gateway (manual in dev; iyzico when
 /// the P9 sandbox keys are present), all in ONE transactional command — so a Rejected/ConfigError acceptance
-/// throws and leaves NO half-accepted, unpaid SR. The module accept does NOT owner-check, so the BFF gates the SR
+/// throws and leaves NO half-accepted, unpaid SR. In addition to the module check, the BFF gates the SR
 /// against the resolved owner id (EnsureOwnedAsync) before proxying. After accept it reads the payment status so
 /// the client can show the result immediately (dev/manual → already Paid) while still being free to poll for the
 /// asynchronous live-iyzico 3DS path. Cost-free: only the customer total + lifecycle status cross.
@@ -44,15 +44,18 @@ public sealed class AcceptMobileServiceRequestOfferCommandHandler
         if (resolution.ProfileId is not > 0)
             throw new AizenBusinessException("No participant profile is linked to this account yet.");
 
-        // The module accept trusts the caller — gate ownership here (clean not-found on a foreign/unknown SR).
+        // Check ownership before calling the module (clean not-found on a foreign/unknown SR).
         await MobileServiceRequestMapper.EnsureOwnedAsync(
             _sr, request.ServiceRequestId, _holder.UserId ?? 0, cancellationToken);
 
-        // Proxy the accept. The module recomputes economics server-side and captures at accept — the body only
-        // identifies the offer (no client-supplied amount / provider id). A blocked accept propagates as a business
-        // error (the FE surfaces it and lets the owner retry with another offer).
-        var acceptResp = await _sr.AcceptOwnerOffer(
-            request.ServiceRequestId, request.OfferId, new AcceptServiceRequestOfferRequest { OfferId = request.OfferId });
+        // The module checks this consent against its own calculation before capturing.
+        var acceptResp = await _sr.AcceptOwnerOffer(request.ServiceRequestId, request.OfferId,
+            new AcceptServiceRequestOfferRequest
+            {
+                OfferId = request.OfferId,
+                ExpectedTotal = request.ExpectedTotal,
+                CurrencyCode = request.CurrencyCode,
+            });
 
         var accepted = acceptResp?.Body is not null;
         if (!accepted)
