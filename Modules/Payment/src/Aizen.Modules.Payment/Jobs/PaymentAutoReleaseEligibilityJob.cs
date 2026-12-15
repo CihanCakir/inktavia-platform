@@ -3,6 +3,9 @@ using Aizen.Core.Scheduler;
 using Aizen.Core.Scheduler.Abstraction;
 using Aizen.Modules.Payment.Abstraction.Enum;
 using Aizen.Modules.Payment.Abstraction.Message;
+using Aizen.Modules.Payment.Abstraction.RemoteCall;
+using Aizen.Modules.Payment.Abstraction.RemoteCall.Requests;
+using Aizen.Modules.Payment.Abstraction.RemoteCall.Responses;
 using Aizen.Modules.Payment.Domain.Interface.Repository;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,10 +26,14 @@ namespace Aizen.Modules.Payment.Jobs;
 ///  double-processing is zero in the happy path.
 ///
 /// ── Cross-module note ─────────────────────────────────────────────────────────
-///  The job does NOT query the SR module. It detects stuck escrow purely from the
-///  payment side: Captured + ContextType == ServiceRequest + age > threshold.
-///  This is safe because a provider who completed a job has the SR module mark it
-///  complete; if that event was dropped, this job becomes the safety net.
+///  The job detects stuck escrow purely from the payment side (Captured + ContextType ==
+///  ServiceRequest + age > threshold), but age alone never triggers a release: before
+///  publishing, it calls the ServiceRequest module once per batch
+///  (<see cref="IPaymentServiceRequestRemoteCall"/>) to confirm each candidate SR is actually
+///  completed (or closed) with no open dispute. A candidate still in progress, never
+///  completed, or under dispute is skipped and logged, never published. If the confirmation
+///  call itself fails (timeout, network, downstream error), the whole batch is skipped —
+///  nothing is published, an Error is logged, and the next hourly run retries (fail-closed).
 ///
 /// ── AdminNote ─────────────────────────────────────────────────────────────────
 ///  The PayoutRecord created by ServiceRequestCompletedConsumer will contain an
@@ -48,11 +55,12 @@ public sealed class PaymentAutoReleaseEligibilityJob : AizenRecurringJob
 
     protected override async Task ProcessAsync(CancellationToken cancellationToken)
     {
-        using var scope   = ServiceProvider.CreateScope();
-        var config        = scope.ServiceProvider.GetRequiredService<IConfiguration>();
-        var txRepo        = scope.ServiceProvider.GetRequiredService<IPaymentTransactionRepository>();
-        var publisher     = scope.ServiceProvider.GetRequiredService<IAizenMessagePublisher>();
-        var logger        = scope.ServiceProvider.GetRequiredService<ILogger<PaymentAutoReleaseEligibilityJob>>();
+        using var scope        = ServiceProvider.CreateScope();
+        var config              = scope.ServiceProvider.GetRequiredService<IConfiguration>();
+        var txRepo              = scope.ServiceProvider.GetRequiredService<IPaymentTransactionRepository>();
+        var publisher           = scope.ServiceProvider.GetRequiredService<IAizenMessagePublisher>();
+        var serviceRequestCall  = scope.ServiceProvider.GetRequiredService<IPaymentServiceRequestRemoteCall>();
+        var logger              = scope.ServiceProvider.GetRequiredService<ILogger<PaymentAutoReleaseEligibilityJob>>();
 
         var autoReleaseHours = config.GetValue<int>("Payment:AutoReleaseHours", 72);
         var batchSize        = config.GetValue<int>("Payment:AutoReleaseBatchSize", 100);
@@ -69,14 +77,56 @@ public sealed class PaymentAutoReleaseEligibilityJob : AizenRecurringJob
 
         if (stuckTransactions.Count == 0) return;
 
-        var autoReleaseNote = $"Auto-released by PaymentAutoReleaseEligibilityJob after {autoReleaseHours}h " +
-                              $"with no SR completion signal.";
+        // ── Confirm with ServiceRequest before releasing anything (fail-closed on any call failure) ──
+        Dictionary<long, ServiceRequestReleaseEligibilityRemoteCallItem> eligibilityBySrId;
+        try
+        {
+            var serviceRequestIds = stuckTransactions.Select(tx => tx.ContextId).Distinct().ToList();
+            var response = await serviceRequestCall.GetReleaseEligibilityAsync(
+                new GetServiceRequestReleaseEligibilityRemoteCallRequest { ServiceRequestIds = serviceRequestIds },
+                cancellationToken);
+            eligibilityBySrId = response.Body.Items.ToDictionary(i => i.ServiceRequestId);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex,
+                "PaymentAutoReleaseEligibilityJob: ServiceRequest release-eligibility check failed for a batch of " +
+                "{Count} candidate transaction(s). Publishing nothing this run; will retry next hour.",
+                stuckTransactions.Count);
+            return;
+        }
 
         var successCount = 0;
-        var failCount    = 0;
+        var publishFailCount = 0;
+        var skipCountsByStatus = new Dictionary<string, int>();
 
         foreach (var tx in stuckTransactions)
         {
+            if (!eligibilityBySrId.TryGetValue(tx.ContextId, out var eligibility))
+            {
+                Count(skipCountsByStatus, "NotFound");
+                continue;
+            }
+
+            if (eligibility.HasOpenDispute)
+            {
+                logger.LogWarning(
+                    "PaymentAutoReleaseEligibilityJob: SR {SRId} TxId={TxId} (status {Status}) has an open dispute. " +
+                    "Skipping auto-release.", tx.ContextId, tx.Id, eligibility.Status);
+                Count(skipCountsByStatus, $"Status={eligibility.Status}(dispute)");
+                continue;
+            }
+
+            if (!eligibility.IsReleaseEligible)
+            {
+                Count(skipCountsByStatus, $"Status={eligibility.Status}");
+                continue;
+            }
+
+            var autoReleaseNote =
+                $"Auto-released by PaymentAutoReleaseEligibilityJob after {autoReleaseHours}h; " +
+                $"ServiceRequest status {eligibility.Status} confirmed.";
+
             try
             {
                 await publisher.PublishAsync(new ServiceRequestCompletedMessage
@@ -99,7 +149,7 @@ public sealed class PaymentAutoReleaseEligibilityJob : AizenRecurringJob
             }
             catch (Exception ex)
             {
-                failCount++;
+                publishFailCount++;
                 logger.LogError(ex,
                     "PaymentAutoReleaseEligibilityJob: failed to publish auto-release for " +
                     "SR {SRId} TxId={TxId}",
@@ -107,8 +157,20 @@ public sealed class PaymentAutoReleaseEligibilityJob : AizenRecurringJob
             }
         }
 
+        if (skipCountsByStatus.Count > 0)
+        {
+            logger.LogInformation(
+                "PaymentAutoReleaseEligibilityJob: skipped {SkippedCount} of {TotalCount} candidate(s) — not " +
+                "confirmed complete by ServiceRequest. Counts: {Counts}",
+                skipCountsByStatus.Values.Sum(), stuckTransactions.Count,
+                string.Join(", ", skipCountsByStatus.Select(kv => $"{kv.Key}={kv.Value}")));
+        }
+
         Logger.WriteConsole(
             $"PaymentAutoReleaseEligibilityJob: published {successCount} auto-release message(s), " +
-            $"{failCount} failed.");
+            $"{publishFailCount} publish failure(s), {skipCountsByStatus.Values.Sum()} skipped (not SR-confirmed).");
     }
+
+    private static void Count(Dictionary<string, int> counts, string key)
+        => counts[key] = counts.GetValueOrDefault(key) + 1;
 }

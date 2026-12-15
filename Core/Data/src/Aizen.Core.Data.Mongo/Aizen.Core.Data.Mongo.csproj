@@ -1,17 +1,19 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-  <TargetFramework>net9.0</TargetFramework>
+  <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Elastic.Apm.MongoDb" Version="1.28.0" />
     <PackageReference Include="MongoDB.Bson" Version="2.27.0" />
     <PackageReference Include="MongoDB.Driver" Version="2.27.0" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <PackageReference Include="System.Collections" Version="4.3.0" />
+    <!-- Transitive floor from MongoDB.Driver's compression codecs; pinned up to clear NU1902/NU1903. -->
+    <PackageReference Include="SharpCompress" Version="1.0.0" />
+    <PackageReference Include="Snappier" Version="1.3.3" />
   </ItemGroup>
 
   <ItemGroup>

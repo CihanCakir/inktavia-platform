@@ -1,3 +1,4 @@
+using Aizen.Bff.Marine.Participant.Mobile.Application.AiAssessment;
 using Aizen.Bff.Marine.Participant.Mobile.Application.Common.Http;
 using Aizen.Bff.Marine.Participant.Mobile.Application.Common.Options;
 using Aizen.Bff.Marine.Participant.Mobile.Application.Common.RemoteClients;
@@ -100,6 +101,20 @@ public static class DependencyInjection
         services.AddTransient<IMessagingRemoteCall>(provider =>
             CreateRemoteCall<IMessagingRemoteCall>(
                 CreateHttpClient(provider, nameof(IMessagingRemoteCall))));
+
+        // MarineIntelligence owner endpoints (bff-marine-mobile/01: start/poll/answer/edit/approve/reject +
+        // ai-consent). Base URL from RemoteCalls:IMarineIntelligenceRemoteCall:BaseUrl (→ the
+        // marine-intelligence-api host). Unlike every client above, MI's controller returns raw IActionResult
+        // (not AizenApiResponse<T>), so this one binds Refit.ApiResponse<T> directly — see the interface doc.
+        services.AddTransient<IMarineIntelligenceRemoteCall>(provider =>
+            CreateRemoteCall<IMarineIntelligenceRemoteCall>(
+                CreateHttpClient(provider, nameof(IMarineIntelligenceRemoteCall))));
+
+        services.AddOptions<MobileAiAssessmentOptions>()
+            .Bind(configuration.GetSection(MobileAiAssessmentOptions.SectionName));
+        services.AddScoped<IMobileAiStartRateLimiter, MobileAiStartRateLimiter>();
+        services.AddScoped<IMobileAiCategoryNameResolver, MobileAiCategoryNameResolver>();
+        services.AddScoped<MobileAiAssessmentReader>();
 
         return services;
     }

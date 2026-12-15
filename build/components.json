@@ -87,6 +87,20 @@
       "chart": "Modules/Vessel/deploy/aizen-vessel"
     },
     {
+      "id": "marineintelligence",
+      "kind": "module",
+      "project": "Modules/MarineIntelligence/src/Aizen.Modules.MarineIntelligence/Aizen.Modules.MarineIntelligence.csproj",
+      "dll": "Aizen.Modules.MarineIntelligence.dll",
+      "chart": "Modules/MarineIntelligence/deploy/aizen-marineintelligence"
+    },
+    {
+      "id": "trust",
+      "kind": "module",
+      "project": "Modules/Trust/src/Aizen.Modules.Trust/Aizen.Modules.Trust.csproj",
+      "dll": "Aizen.Modules.Trust.dll",
+      "chart": "Modules/Trust/deploy/aizen-trust"
+    },
+    {
       "id": "bff-adminpanel",
       "kind": "bff",
       "project": "Bff/src/AdminPanel/Aizen.Bff.AdminPanel/Aizen.Bff.AdminPanel.csproj",

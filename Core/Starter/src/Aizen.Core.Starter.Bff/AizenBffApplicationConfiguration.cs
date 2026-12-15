@@ -39,9 +39,8 @@ public class AizenBffApplicationConfiguration : IAizenApplicationConfiguration
         if (corsOptions?.GetPolicy(AizenBffCors.PolicyName) is not null)
             app.UseCors(AizenBffCors.PolicyName);
 
-        // Populates IAizenUserInfoAccessor.UserInfo from X-Aizen-User-Token header.
-        // Must run after routing but before controllers so that the delegating handler
-        // can forward the identity JWT to downstream microservices.
+        // Initializes IAizenUserInfoAccessor.UserInfo (from a trusted-BFF assertion, otherwise empty).
+        // Must run after routing but before controllers.
         app.UseUserInfoMiddleware();
         app.UseAuthentication();
         app.UseAuthorization();

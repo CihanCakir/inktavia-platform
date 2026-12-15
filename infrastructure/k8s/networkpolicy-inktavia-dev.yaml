@@ -34,6 +34,8 @@ spec:
           - aizen-referencedata
           - aizen-servicerequest
           - aizen-vessel
+          - aizen-marineintelligence
+          - aizen-trust
   policyTypes:
     - Ingress
   ingress:
@@ -71,6 +73,8 @@ spec:
                   - aizen-referencedata
                   - aizen-servicerequest
                   - aizen-vessel
+                  - aizen-marineintelligence
+                  - aizen-trust
       ports:
         - protocol: TCP
           port: 8080
@@ -84,4 +88,20 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+
+    # 4) Prometheus (namespace monitoring) — platform/02, metrics portu DIŞINDA hiçbir şey
+    #    açmaz. BFF'lere bilerek eklenmedi: BFF'lerin bugün hiçbir NetworkPolicy'si yok (tam
+    #    açık), o yüzden bu job onları zaten değiştirmeden okuyabiliyor; BFF'leri de bir
+    #    policy'nin podSelector'üne sokmak default-deny'a çevirir ve ingress-nginx/kubelet
+    #    için de kural eklemek gerekir — bu, kapsamı aşan ayrı bir karar (platform/04).
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app: prometheus
+      ports:
+        - protocol: TCP
+          port: 9464
 

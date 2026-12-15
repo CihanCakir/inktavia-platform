@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.2" />
+    <PackageReference Include="FluentAssertions" Version="8.10.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="NSubstitute" Version="5.3.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="Xunit.SkippableFact" Version="1.5.23" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Aizen.Modules.MarineIntelligence\Aizen.Modules.MarineIntelligence.csproj" />
+    <!-- core-ai/02: the live smoke tests resolve providers through these packages, not the raw vendor SDKs. -->
+    <ProjectReference Include="..\..\..\..\Core\AI\src\Aizen.Core.AI.Providers.Anthropic\Aizen.Core.AI.Providers.Anthropic.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\AI\src\Aizen.Core.AI.Providers.Ollama\Aizen.Core.AI.Providers.Ollama.csproj" />
+  </ItemGroup>
+
+</Project>

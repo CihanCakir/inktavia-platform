@@ -6,7 +6,6 @@ using Aizen.Core.Messagebus.Abstraction.Consumers;
 using Aizen.Core.Messagebus.Abstraction.Senders;
 using Aizen.Core.Messagebus.Abstraction.Settings;
 using Aizen.Core.Messagebus.Consumers;
-using Aizen.Core.Messagebus.Middleware;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -37,8 +36,6 @@ public static class BuilderExtensions
                     h.Username(messageBrokerQueueSettings.UserName);
                     h.Password(messageBrokerQueueSettings.Password);
                 });
-
-                cfg.UseConsumeFilter(typeof(ElasticApmMiddleware<>), context);
 
                 cfg.ConfigureEndpoints(context);
             });

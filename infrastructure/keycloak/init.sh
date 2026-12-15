@@ -733,6 +733,100 @@ $KCADM add-roles -r ${REALM} --uusername "${ADMIN_EMAIL}" --rolename ContentAdmi
   && echo "Ensured Content realm roles and assigned 'ContentAdmin' to ${ADMIN_EMAIL}." \
   || echo "Content realm roles ensured; 'ContentAdmin' grant to ${ADMIN_EMAIL} skipped (already present or user absent)."
 
+# >>> creator:helpers
+_creator_id() { grep -o '"id"[^,}]*' | head -1 | sed -E 's/.*"([A-Za-z0-9_-]+)".*/\1/'; }
+_creator_uuid() { $KCADM get clients -r ${REALM} -q clientId="$1" --fields id 2>/dev/null | _creator_id || true; }
+_creator_resource_client() { # $1 clientId, $2 display name, $3 role prefix
+  local uuid role
+  uuid=$(_creator_uuid "$1")
+  if [ -z "$uuid" ]; then
+    $KCADM create clients -r ${REALM} -s clientId="$1" -s "name=$2" -s publicClient=false \
+      -s standardFlowEnabled=false -s directAccessGrantsEnabled=false -s serviceAccountsEnabled=false >/dev/null 2>&1 \
+      && echo "$1: client created." || echo "WARN: $1 client could not be created."
+    uuid=$(_creator_uuid "$1")
+  fi
+  [ -z "$uuid" ] && return 0
+  for role in "$3.read" "$3.write" "$3.admin"; do
+    $KCADM get "clients/${uuid}/roles/${role}" -r ${REALM} >/dev/null 2>&1 \
+      || $KCADM create "clients/${uuid}/roles" -r ${REALM} -s name="${role}" >/dev/null 2>&1 \
+      || echo "WARN: role ${role} could not be created."
+  done
+}
+_creator_service_client() { # $1 clientId, $2 display name, $3 secret (may be empty)
+  local uuid
+  uuid=$(_creator_uuid "$1")
+  if [ -z "$uuid" ]; then
+    $KCADM create clients -r ${REALM} -s clientId="$1" -s "name=$2" -s publicClient=false \
+      -s standardFlowEnabled=false -s directAccessGrantsEnabled=false -s serviceAccountsEnabled=true >/dev/null 2>&1 \
+      && echo "$1: service client created." || echo "WARN: $1 client could not be created."
+    uuid=$(_creator_uuid "$1")
+  fi
+  [ -z "$uuid" ] && return 0
+  if [ -n "$3" ]; then
+    $KCADM update "clients/${uuid}" -r ${REALM} -s secret="$3" >/dev/null 2>&1 || echo "WARN: $1 secret was not set."
+  else
+    echo "WARN: no secret provided for $1 (set it in .env)."
+  fi
+}
+_creator_audience() { # $1 caller clientId, $2 audience clientId
+  local uuid
+  uuid=$(_creator_uuid "$1")
+  if [ -z "$uuid" ]; then echo "WARN: client $1 not found, audience $2 skipped."; return 0; fi
+  if $KCADM get "clients/${uuid}/protocol-mappers/models" -r ${REALM} 2>/dev/null | grep -q "\"$2\""; then
+    echo "$1: audience $2 already present."; return 0
+  fi
+  $KCADM create "clients/${uuid}/protocol-mappers/models" -r ${REALM} -s name="audience-$2" \
+    -s protocol=openid-connect -s protocolMapper=oidc-audience-mapper \
+    -s "config.\"included.client.audience\"=$2" \
+    -s 'config."id.token.claim"=false' -s 'config."access.token.claim"=true' >/dev/null 2>&1 \
+    && echo "$1: audience $2 added." || echo "WARN: $1 audience $2 could not be added."
+}
+_creator_grant() { # $1 service clientId, $2 role client, $3 role
+  $KCADM add-roles -r ${REALM} --uusername "service-account-$1" --cclientid "$2" --rolename "$3" >/dev/null 2>&1 \
+    && echo "$1: granted $3." || echo "$1: grant $3 skipped (already present or client absent)."
+}
+# <<< creator:helpers
+
+# >>> creator:client:marine-intelligence-api
+_creator_resource_client "marine-intelligence-api" "MarineIntelligence API" "marine-intelligence"
+# <<< creator:client:marine-intelligence-api
+
+# >>> creator:audience:admin-panel-bff:marine-intelligence-api
+_creator_audience "admin-panel-bff" "marine-intelligence-api"
+# <<< creator:audience:admin-panel-bff:marine-intelligence-api
+
+# >>> creator:grant:admin-panel-bff:marine-intelligence.admin
+_creator_grant "admin-panel-bff" "marine-intelligence-api" "marine-intelligence.admin"
+# <<< creator:grant:admin-panel-bff:marine-intelligence.admin
+
+# >>> creator:audience:marine-mobile-bff:marine-intelligence-api
+_creator_audience "marine-mobile-bff" "marine-intelligence-api"
+# <<< creator:audience:marine-mobile-bff:marine-intelligence-api
+
+# >>> creator:audience:provider-portal-bff:marine-intelligence-api
+_creator_audience "provider-portal-bff" "marine-intelligence-api"
+# <<< creator:audience:provider-portal-bff:marine-intelligence-api
+
+# >>> creator:client:trust-api
+_creator_resource_client "trust-api" "Trust API" "trust"
+# <<< creator:client:trust-api
+
+# >>> creator:audience:admin-panel-bff:trust-api
+_creator_audience "admin-panel-bff" "trust-api"
+# <<< creator:audience:admin-panel-bff:trust-api
+
+# >>> creator:grant:admin-panel-bff:trust.admin
+_creator_grant "admin-panel-bff" "trust-api" "trust.admin"
+# <<< creator:grant:admin-panel-bff:trust.admin
+
+# >>> creator:audience:marine-mobile-bff:trust-api
+_creator_audience "marine-mobile-bff" "trust-api"
+# <<< creator:audience:marine-mobile-bff:trust-api
+
+# >>> creator:audience:provider-portal-bff:trust-api
+_creator_audience "provider-portal-bff" "trust-api"
+# <<< creator:audience:provider-portal-bff:trust-api
+
 # ── Dev login-user self-heal (companion) ───────────────────────────────────────
 # The KC 25 init image has no psql/curl/openssl and Identity Postgres only accepts SCRAM off-box,
 # so this container CANNOT read the KeycloakSubjectId Identity stores. That read (+ recreating the

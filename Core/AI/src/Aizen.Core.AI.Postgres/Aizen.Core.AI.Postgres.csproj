@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Aizen.Core.AI.Abstraction\Aizen.Core.AI.Abstraction.csproj" />
+    <ProjectReference Include="..\Aizen.Core.AI\Aizen.Core.AI.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Same line as Npgsql.EntityFrameworkCore.PostgreSQL 8.0.4 used by the modules. -->
+    <PackageReference Include="Npgsql" Version="10.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Aizen.Core.AI.UnitTests" />
+  </ItemGroup>
+
+</Project>

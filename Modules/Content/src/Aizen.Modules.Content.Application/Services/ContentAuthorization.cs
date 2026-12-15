@@ -9,9 +9,7 @@ namespace Aizen.Modules.Content.Application.Services;
 /// gates the whole surface to Admin/SuperAdmin/ContentAdmin/ContentEditor; this narrows the elevated
 /// actions (publish/unpublish/archive/delete/category management) to Admin/SuperAdmin/ContentAdmin only.
 ///
-/// Roles are read from IAizenInfoAccessor.UserInfoAccessor.UserInfo.Roles — the application roles
-/// projected from the Identity token by AizenIdentityClaimsTransformation (the same pipeline that
-/// backs [Authorize(Roles = ...)]).
+/// Roles are read from IAizenInfoAccessor.UserInfoAccessor.UserInfo.Roles.
 /// </summary>
 public static class ContentAuthorization
 {

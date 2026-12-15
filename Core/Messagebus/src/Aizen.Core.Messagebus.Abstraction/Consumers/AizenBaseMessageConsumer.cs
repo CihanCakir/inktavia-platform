@@ -1,4 +1,5 @@
-﻿using MassTransit;
+﻿using System.Diagnostics;
+using MassTransit;
 using Aizen.Core.Messagebus.Abstraction.Messages;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -40,7 +41,9 @@ namespace Aizen.Core.Messagebus.Abstraction.Consumers
             }
             catch (Exception ex)
             {
-                Elastic.Apm.Agent.Tracer.CurrentTransaction?.CaptureException(ex);
+                var activity = Activity.Current;
+                activity?.AddException(ex);
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
                 await SendToOwnEndpoint(context, new AizenRollbackMessage<TMessage>
                 {
                     Id = payload.Id, Message = payload.Message, Exception = new AizenMessageError
@@ -62,7 +65,9 @@ namespace Aizen.Core.Messagebus.Abstraction.Consumers
             }
             catch (Exception ex)
             {
-                Elastic.Apm.Agent.Tracer.CurrentTransaction?.CaptureException(ex);
+                var activity = Activity.Current;
+                activity?.AddException(ex);
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
                 // WS2: keep the Rollback 1:1 with the preparing consumer too — directed, not fanned.
                 await SendToOwnEndpoint(context, new AizenRollbackMessage<TMessage>
                 {
@@ -97,7 +102,9 @@ namespace Aizen.Core.Messagebus.Abstraction.Consumers
             }
             catch (Exception ex)
             {
-                Elastic.Apm.Agent.Tracer.CurrentTransaction?.CaptureException(ex);
+                var activity = Activity.Current;
+                activity?.AddException(ex);
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
                 throw;
             }
         }

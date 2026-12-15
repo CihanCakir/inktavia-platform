@@ -61,6 +61,22 @@ public sealed class ServiceRequestCompletedConsumer
             return false;
         }
 
+        // Release() only accepts a Captured transaction (see the PaymentTransactionEntity state machine: the
+        // [Release] transition exists only on the Captured → Released edge). Any other status — Disputed,
+        // Refunded, PartiallyRefunded, Cancelled, Failed, PendingIntent — is not in a releasable state.
+        if (tx.Status != PaymentTransactionStatus.Captured)
+        {
+            if (tx.Status == PaymentTransactionStatus.Disputed)
+                _logger.LogWarning(
+                    "ServiceRequestCompletedConsumer: Tx {TxId} (SR {SRId}) is Disputed. Skipping escrow release.",
+                    tx.Id, message.ServiceRequestId);
+            else
+                _logger.LogInformation(
+                    "ServiceRequestCompletedConsumer: Tx {TxId} (SR {SRId}) is {Status}, not Captured. Skipping escrow release.",
+                    tx.Id, message.ServiceRequestId, tx.Status);
+            return false;
+        }
+
         return true;
     }
 
@@ -71,6 +87,21 @@ public sealed class ServiceRequestCompletedConsumer
             TransactionContextType.ServiceRequest, message.ServiceRequestId, ct);
 
         if (tx is null || tx.Status == PaymentTransactionStatus.Released) return;
+
+        // Mirrors the ExecutePrepareMessage guard above — re-checked here because Commit re-reads the
+        // transaction independently and the status may have changed between Prepare and Commit.
+        if (tx.Status != PaymentTransactionStatus.Captured)
+        {
+            if (tx.Status == PaymentTransactionStatus.Disputed)
+                _logger.LogWarning(
+                    "ServiceRequestCompletedConsumer: Tx {TxId} (SR {SRId}) is Disputed at commit. Skipping escrow release.",
+                    tx.Id, message.ServiceRequestId);
+            else
+                _logger.LogInformation(
+                    "ServiceRequestCompletedConsumer: Tx {TxId} (SR {SRId}) is {Status} at commit, not Captured. Skipping escrow release.",
+                    tx.Id, message.ServiceRequestId, tx.Status);
+            return;
+        }
 
         // ── CargoDry supply v2 — PrincipalSale / platform-collected escrow: no provider split, so there is no
         //    Iyzico sub-merchant to approve and NO PayoutRecord. "Release" is purely the Captured → Released state

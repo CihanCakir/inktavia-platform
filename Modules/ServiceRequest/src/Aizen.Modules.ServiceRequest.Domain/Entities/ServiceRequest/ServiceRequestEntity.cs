@@ -66,6 +66,16 @@ public sealed class ServiceRequestEntity : AizenEntityWithAudit
     /// <summary>UTC timestamp of the last owner content edit (UpdateProfile). Not set by publish, status change, or offer flows.</summary>
     public DateTime? ContentUpdatedAt { get; private set; }
 
+    // ── marine-intelligence/05 — idempotent agent-created SRs (additive; null for every owner/provider-created SR) ──
+    /// <summary>The caller's idempotency key (unique when set). A replay with the same key returns the existing
+    /// row instead of creating a second one.</summary>
+    public Guid? ExternalIdempotencyKey { get; private set; }
+    /// <summary>Which internal caller created this SR, e.g. <c>"marine-intelligence"</c>. Null for the normal
+    /// owner/provider-facing create path.</summary>
+    public string? Source { get; private set; }
+    /// <summary>The source caller's own correlation id (the MarineIntelligence run id). Opaque to this module.</summary>
+    public long? SourceReference { get; private set; }
+
     // ── CargoDry supply v2 — order model (additive; meaningful only for CARGODRY_SUPPLY) ───────────────────────
     /// <summary>Deadline for a program provider to accept. Set at order creation (now + ProviderAcceptTimeoutHours).
     /// The accept-timeout sweep flips an un-accepted order to AwaitingShipment (cargo fallback) once past this.</summary>
@@ -246,6 +256,19 @@ public sealed class ServiceRequestEntity : AizenEntityWithAudit
     public void ReleasePayment()
     {
         Status = ServiceRequestStatus.Closed;
+    }
+
+    /// <summary>marine-intelligence/05 decision 6: stamps the idempotency identity at creation, so a replay with
+    /// the same key can be recognized by the caller without a second SR or a second publish.</summary>
+    public void SetExternalIdempotency(Guid idempotencyKey, string source, long sourceReference)
+    {
+        if (idempotencyKey == Guid.Empty) throw new ArgumentException("Idempotency key is required.", nameof(idempotencyKey));
+        ArgumentException.ThrowIfNullOrWhiteSpace(source);
+        if (sourceReference <= 0) throw new ArgumentOutOfRangeException(nameof(sourceReference));
+
+        ExternalIdempotencyKey = idempotencyKey;
+        Source = source;
+        SourceReference = sourceReference;
     }
 
     /// <summary>CargoDry supply flow: pins the requested product code. Uppercased; only meaningful for CARGODRY_SUPPLY.</summary>

@@ -40,6 +40,10 @@ public sealed class ServiceRequestRepository : IServiceRequestRepository
     public Task<ServiceRequestEntity?> GetByCodeAsync(string requestCode, CancellationToken ct = default)
         => _db.ServiceRequests.FirstOrDefaultAsync(x => x.RequestCode == requestCode && !x.IsDeleted, ct);
 
+    /// <summary>marine-intelligence/05 decision 6 — idempotent replay lookup for the internal create endpoint.</summary>
+    public Task<ServiceRequestEntity?> GetByExternalIdempotencyKeyAsync(Guid idempotencyKey, CancellationToken ct = default)
+        => _db.ServiceRequests.FirstOrDefaultAsync(x => x.ExternalIdempotencyKey == idempotencyKey && !x.IsDeleted, ct);
+
     public Task<ServiceRequestEntity?> GetOldestOpenCargoDrySupplyAsync(
         long ownerUserId, long vesselId, string productCode, CancellationToken ct = default)
     {
@@ -118,6 +122,27 @@ public sealed class ServiceRequestRepository : IServiceRequestRepository
             .Where(t => offerItemIds.Contains(t.OfferItemId))
             .ToListAsync(ct);
         return rows.ToDictionary(t => t.OfferItemId);
+    }
+
+    public async Task<IReadOnlyList<ServiceRequestReleaseEligibilityRow>> GetReleaseEligibilityAsync(
+        IReadOnlyCollection<long> serviceRequestIds, CancellationToken ct = default)
+    {
+        if (serviceRequestIds.Count == 0) return Array.Empty<ServiceRequestReleaseEligibilityRow>();
+
+        return await _db.ServiceRequests
+            .AsNoTracking()
+            .Where(x => !x.IsDeleted && serviceRequestIds.Contains(x.Id))
+            .Select(x => new ServiceRequestReleaseEligibilityRow
+            {
+                Id = x.Id,
+                Status = x.Status,
+                // Non-terminal dispute states (Open/UnderReview/PendingOwnerResponse/PendingProviderResponse/Escalated)
+                // all count as "open" — only Resolved/Closed end the dispute.
+                HasOpenDispute = x.Dispute != null
+                    && x.Dispute.Status != ServiceRequestDisputeStatus.Resolved
+                    && x.Dispute.Status != ServiceRequestDisputeStatus.Closed,
+            })
+            .ToListAsync(ct);
     }
 
     public async Task<IReadOnlyList<ServiceRequestEntity>> GetByOwnerUserIdAsync(long ownerUserId, int skip, int take, CancellationToken ct = default)

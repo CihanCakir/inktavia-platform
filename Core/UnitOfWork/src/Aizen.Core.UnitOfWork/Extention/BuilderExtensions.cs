@@ -15,6 +15,11 @@ public class AizenUnitOfWorkOptions
     public bool UseMigration { get; set; } = false;
     public string MigrationAssembly { get; set; } = "";
     /// <summary>
+    /// PostgreSQL only: keeps this context's EF migration history table in the given schema. Unset keeps the EF
+    /// default location. Set it before the first migration is applied; moving it later makes EF re-run migrations.
+    /// </summary>
+    public string? MigrationsHistorySchema { get; set; }
+    /// <summary>
     /// Enables EF Core lazy loading proxies. Requires all entity types to be non-sealed
     /// with virtual navigation properties. Set to false when entities are sealed.
     /// </summary>
@@ -69,6 +74,8 @@ public static class BuilderExtensions
                                     builder.CommandTimeout(60);
                                     if (options.UseMigration)
                                         builder.MigrationsAssembly(options.MigrationAssembly);
+                                    if (!string.IsNullOrWhiteSpace(options.MigrationsHistorySchema))
+                                        builder.MigrationsHistoryTable("__EFMigrationsHistory", options.MigrationsHistorySchema);
                                 })
                             .ConfigureWarnings(warning => warning.Ignore(CoreEventId.DetachedLazyLoadingWarning));
                         break;

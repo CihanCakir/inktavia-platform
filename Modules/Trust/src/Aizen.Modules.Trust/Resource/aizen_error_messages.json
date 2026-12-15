@@ -1,0 +1,18 @@
+[
+  {
+    "ErrorCode": 1,
+    "Errors": [
+      { "Language": "TR", "Description": "Bilinmeyen bir hata oluştu." },
+      { "Language": "EN", "Description": "An unknown error occurred." },
+      { "Language": "DE", "Description": "Ein unbekannter Fehler ist aufgetreten." }
+    ]
+  },
+  {
+    "ErrorCode": 2,
+    "Errors": [
+      { "Language": "TR", "Description": "Doğrulama hatası." },
+      { "Language": "EN", "Description": "Validation error." },
+      { "Language": "DE", "Description": "Validierungsfehler." }
+    ]
+  }
+]

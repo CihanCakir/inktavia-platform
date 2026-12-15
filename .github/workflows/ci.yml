@@ -21,7 +21,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
 
       - name: Restore
         run: dotnet restore ./Aizen.sln
@@ -40,7 +40,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
 
       - name: Restore
         run: dotnet restore ./Aizen.sln
@@ -48,13 +48,17 @@ jobs:
       - name: Test
         shell: bash
         run: |
-          set -e
-          # If there are no test projects yet, do not fail CI.
-          if ls **/*Tests.csproj **/*Test.csproj **/*.Tests.csproj 1> /dev/null 2>&1; then
-            dotnet test ./Aizen.sln --configuration Release --no-restore --verbosity normal
-          else
-            echo "No test projects found. Skipping dotnet test."
-          fi
+          set -euo pipefail
+          results="$RUNNER_TEMP/inktavia-tests"
+          dotnet test ./Aizen.sln -c Release --no-restore --logger trx --results-directory "$results"
+          python3 - "$results" <<'PY'
+          import pathlib, sys, xml.etree.ElementTree as ET
+          files=list(pathlib.Path(sys.argv[1]).glob("*.trx"))
+          counts=[ET.parse(f).find(".//{*}Counters") for f in files]
+          total=sum(int(c.attrib["executed"]) for c in counts)
+          print(f"Executed {total} tests across {len(files)} reports")
+          if total < 1: raise SystemExit("No tests executed")
+          PY
 
   security-guards:
     name: security guards

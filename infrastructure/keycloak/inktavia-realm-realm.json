@@ -1019,6 +1019,64 @@
           "containerId": "2eaa2585-9cd8-46b6-bcfb-0af76080cb7c",
           "attributes": {}
         }
+      ],
+      "marine-intelligence-api": [
+        {
+          "id": "38471491-48c5-4819-b6bf-5334799250b1",
+          "name": "marine-intelligence.read",
+          "description": "MarineIntelligence API read access",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "a7b79bcf-7d07-43f5-ab5b-aeda8ccbc978",
+          "attributes": {}
+        },
+        {
+          "id": "15712c6e-de65-4959-86f1-76e27281e45b",
+          "name": "marine-intelligence.write",
+          "description": "MarineIntelligence API write access",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "a7b79bcf-7d07-43f5-ab5b-aeda8ccbc978",
+          "attributes": {}
+        },
+        {
+          "id": "eae2f0e0-7714-4881-8e06-db582cd0f3e2",
+          "name": "marine-intelligence.admin",
+          "description": "MarineIntelligence API admin access",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "a7b79bcf-7d07-43f5-ab5b-aeda8ccbc978",
+          "attributes": {}
+        }
+      ],
+      "trust-api": [
+        {
+          "id": "356c5e2b-4fca-4568-ace3-184277c47570",
+          "name": "trust.read",
+          "description": "Trust API read access",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "189374ba-a281-4ff2-a21b-8b9535901de6",
+          "attributes": {}
+        },
+        {
+          "id": "c16a50ef-ac68-4802-97da-73af0c3e17fa",
+          "name": "trust.write",
+          "description": "Trust API write access",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "189374ba-a281-4ff2-a21b-8b9535901de6",
+          "attributes": {}
+        },
+        {
+          "id": "58642268-ccdf-49fb-86c2-d6eed020c4e1",
+          "name": "trust.admin",
+          "description": "Trust API admin access",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "189374ba-a281-4ff2-a21b-8b9535901de6",
+          "attributes": {}
+        }
       ]
     }
   },
@@ -1469,6 +1527,30 @@
             "access.token.claim": "true",
             "introspection.token.claim": "true",
             "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "id": "5be3e043-5aaf-4577-a6bd-e42c014d8f53",
+          "name": "audience-marine-intelligence-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "marine-intelligence-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "id": "38f21512-a470-44bb-856b-acf438bad1a9",
+          "name": "audience-trust-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "trust-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
           }
         }
       ],
@@ -2311,6 +2393,30 @@
             "introspection.token.claim": "true",
             "userinfo.token.claim": "false"
           }
+        },
+        {
+          "id": "1f45be82-9fdb-48c1-8dc3-c4d757003757",
+          "name": "audience-marine-intelligence-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "marine-intelligence-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "id": "70be4990-c49b-4196-b2e7-66827fbae05a",
+          "name": "audience-trust-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "trust-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
         }
       ],
       "defaultClientScopes": [
@@ -2893,6 +2999,30 @@
             "included.client.audience": "cargodry-api",
             "access.token.claim": "true"
           }
+        },
+        {
+          "id": "267fc94a-6a52-44ad-b65a-a797962954f0",
+          "name": "aud-marine-intelligence-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "marine-intelligence-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "id": "e520eeb3-465b-4afa-9377-245f8ee065a7",
+          "name": "aud-trust-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "trust-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
         }
       ],
       "defaultClientScopes": [
@@ -3111,6 +3241,90 @@
       "alwaysDisplayInConsole": false,
       "clientAuthenticatorType": "client-secret",
       "secret": "**********",
+      "redirectUris": [],
+      "webOrigins": [],
+      "notBefore": 0,
+      "bearerOnly": false,
+      "consentRequired": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "publicClient": false,
+      "frontchannelLogout": false,
+      "protocol": "openid-connect",
+      "attributes": {
+        "post.logout.redirect.uris": "+"
+      },
+      "authenticationFlowBindingOverrides": {},
+      "fullScopeAllowed": true,
+      "nodeReRegistrationTimeout": -1,
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email"
+      ],
+      "optionalClientScopes": [
+        "address",
+        "phone",
+        "offline_access",
+        "microprofile-jwt"
+      ]
+    },
+    {
+      "id": "a7b79bcf-7d07-43f5-ab5b-aeda8ccbc978",
+      "clientId": "marine-intelligence-api",
+      "name": "MarineIntelligence API",
+      "description": "Resource server for MarineIntelligence API audience validation",
+      "surrogateAuthRequired": false,
+      "enabled": true,
+      "alwaysDisplayInConsole": false,
+      "clientAuthenticatorType": "client-secret",
+      "redirectUris": [],
+      "webOrigins": [],
+      "notBefore": 0,
+      "bearerOnly": false,
+      "consentRequired": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "publicClient": false,
+      "frontchannelLogout": false,
+      "protocol": "openid-connect",
+      "attributes": {
+        "post.logout.redirect.uris": "+"
+      },
+      "authenticationFlowBindingOverrides": {},
+      "fullScopeAllowed": true,
+      "nodeReRegistrationTimeout": -1,
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email"
+      ],
+      "optionalClientScopes": [
+        "address",
+        "phone",
+        "offline_access",
+        "microprofile-jwt"
+      ]
+    },
+    {
+      "id": "189374ba-a281-4ff2-a21b-8b9535901de6",
+      "clientId": "trust-api",
+      "name": "Trust API",
+      "description": "Resource server for Trust API audience validation",
+      "surrogateAuthRequired": false,
+      "enabled": true,
+      "alwaysDisplayInConsole": false,
+      "clientAuthenticatorType": "client-secret",
       "redirectUris": [],
       "webOrigins": [],
       "notBefore": 0,

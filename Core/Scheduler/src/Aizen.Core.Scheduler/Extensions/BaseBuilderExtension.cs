@@ -1,4 +1,3 @@
-using Elastic.Apm.MongoDb;
 using Hangfire;
 using Hangfire.Console;
 using Hangfire.Heartbeat;
@@ -131,7 +130,6 @@ namespace Aizen.Core.Scheduler.Extensions
                         //TODO: Test için göndeiliyor. Duruma göre refactor atılacak.
                         var mongoConnectionUrl = new MongoUrl(mongoConnectionString);
                         var mongoClientSettings = MongoClientSettings.FromUrl(mongoConnectionUrl);
-                        mongoClientSettings.ClusterConfigurator = builder => builder.Subscribe(new MongoDbEventSubscriber());
 
                         var mongoClient = new MongoClient(mongoClientSettings);
 

@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
@@ -29,6 +29,12 @@
     <ProjectReference Include="../../../../Core/Common/src/Aizen.Core.Common.Abstraction/Aizen.Core.Common.Abstraction.csproj" />
     <ProjectReference Include="../../../../Core/Cache/src/Aizen.Core.Cache.Abstraction/Aizen.Core.Cache.Abstraction.csproj" />
     <Using Include="Aizen.Core.Common.Abstraction" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- bff-marine-mobile/01: the unit tests exercise the internal rate limiter + category-name resolver
+         (real cache-key/fail-open behavior), mirroring Marine.Web's InternalsVisibleTo precedent. -->
+    <InternalsVisibleTo Include="Aizen.Bff.Marine.Participant.Mobile.UnitTests" />
   </ItemGroup>
 
 </Project>

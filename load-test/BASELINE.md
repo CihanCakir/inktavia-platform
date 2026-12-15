@@ -72,3 +72,23 @@ Koşullar: mobil+provider BFF 1000m, adminpanel 2000m, DOTNET_ThreadPool_MinThre
 
 Not: s5 vessels p95 5 VU'da 2,11s idi — 4x yükte 2,48s: mobil BFF fix'i doygunluğu kırdı.
 s8 marinas-nearby 20 VU'da (2,28s) 5 VU ölçümünden (2,50s) İYİ.
+
+## s5 20 VU tekrar ölçümü (2026-12-02, terfi sunumu öncesi)
+
+Koşul: cluster içi K8s Job (`job-s5-dev-baseline.yaml`, PROFILE=baseline), 20 VU, 3 dk 30 sn, inktavia-dev.
+Sonuç: 7404 istek (1846 iterasyon × 4 + 20 token), 35,2 istek/sn, `checks` %100, `http_req_failed` %0, tüm eşikler geçti.
+
+| Uç | p95 (2026-09-09) | p95 (2026-12-02) | p90 | med | Kapı (×1,5) |
+|---|---|---|---|---|---|
+| vessels-list | 2,48s | 83ms | 60ms | 31ms | 3700ms |
+| sr-list | 2,15s | 87ms | 73ms | 36ms | 3200ms |
+| notifications | 3,18s | 81ms | 64ms | 27ms | 4800ms |
+| cargodry-kits | 2,47s | 72ms | 57ms | 28ms | 3700ms |
+| tümü (http_req_duration) | — | 81ms | 65ms | 31ms | — |
+| ana ekran grubu (4 istek, group_duration) | — | 272ms | 231ms | 128ms | — |
+
+Notlar:
+- `http_req_waiting` ≈ `http_req_duration` → süre sunucu işlem süresi (TTFB); ağ/bağlantı µs düzeyinde (cluster içi).
+- Yanıtlar küçük (~530 bayt/istek): loadtest kullanıcılarının kaydı az. Ölçülen = auth + BFF→modül Refit zinciri + kompozisyon maliyeti, ağır veri sorgusu değil.
+- p99 konsol özetinde yok (k6 varsayılanı p90/p95); `K6_PROMETHEUS_RW_TREND_STATS` ile Prometheus'a yazılıyor → Grafana `yuk-testi` panosu.
+- ~30x iyileşmenin payları ayrıştırılmadı (Eylül thread-pool/CPU fix'i, sonraki cache commit'leri, doygunluğun kalkması adaylar). Kapılar sıkılaştırılmadı; yeni tabana göre yeniden kalibrasyon ayrı iş.

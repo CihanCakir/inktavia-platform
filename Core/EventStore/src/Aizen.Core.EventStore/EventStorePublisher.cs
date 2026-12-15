@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using EventStore.Client;
 using Aizen.Core.EventStore.Abstraction;
@@ -63,7 +64,9 @@ internal class EventStorePublisher : IEventStorePublisher, IEventStoreProjection
         }
         catch (Exception e)
         {
-            Elastic.Apm.Agent.Tracer.CurrentTransaction?.CaptureException(e);
+            var activity = Activity.Current;
+            activity?.AddException(e);
+            activity?.SetStatus(ActivityStatusCode.Error, e.Message);
         }
     }
 
@@ -85,7 +88,9 @@ internal class EventStorePublisher : IEventStorePublisher, IEventStoreProjection
         }
         catch (Exception e)
         {
-            Elastic.Apm.Agent.Tracer.CurrentTransaction?.CaptureException(e);
+            var activity = Activity.Current;
+            activity?.AddException(e);
+            activity?.SetStatus(ActivityStatusCode.Error, e.Message);
 
             return new Tuple<bool, TState>(false, default);
         }
@@ -109,7 +114,9 @@ internal class EventStorePublisher : IEventStorePublisher, IEventStoreProjection
         }
         catch (Exception e)
         {
-            Elastic.Apm.Agent.Tracer.CurrentTransaction?.CaptureException(e);
+            var activity = Activity.Current;
+            activity?.AddException(e);
+            activity?.SetStatus(ActivityStatusCode.Error, e.Message);
             return new Tuple<bool, TState>(false, default);
         }
     }

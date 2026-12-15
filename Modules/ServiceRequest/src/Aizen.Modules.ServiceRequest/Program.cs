@@ -6,6 +6,7 @@ using Aizen.Core.Infrastructure.UnitOfWork.Extension;
 using Aizen.Core.Realtime.Extensions;
 using Aizen.Core.Realtime.Abstraction.Interfaces;
 using Aizen.Core.Starter;
+using Aizen.Modules.ServiceRequest.Application.Common;
 using Aizen.Modules.ServiceRequest.Application.Realtime;
 using Aizen.Modules.ServiceRequest.Hubs;
 using Aizen.Modules.ServiceRequest.Realtime;
@@ -60,12 +61,26 @@ builder.Services.AddServiceRequestMockData(builder.Configuration);
 
 builder.Services.AddScoped<ServiceRequestRealtimePublisher>();
 
+// marine-intelligence/05 decision 6 — the internal MI→SR create endpoint's caller secret. Empty by default:
+// the endpoint fails closed with 401 for every caller rather than ever accepting an unauthenticated write.
+builder.Services.AddOptions<ServiceRequestInternalCallerOptions>()
+    .Bind(builder.Configuration.GetSection(ServiceRequestInternalCallerOptions.SectionName));
+
 builder.Services.AddSingleton<IRealtimeDomainRegistrar, ServiceRequestRealtimeDomainRegistrar>();
 
 builder.Services.AddAizenRealtime(builder.Configuration);
 builder.Services.AddDomainHub<ServiceRequestHub>("servicerequest");
 
 var app = builder.Build();
+
+// marine-intelligence/05 decision 6 — warn once at startup (not per-request) if the internal-create caller
+// secret is unconfigured; the endpoint itself still fails closed (401) on every call either way.
+var internalCallerSecret = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<ServiceRequestInternalCallerOptions>>().Value.MiCallerSecret;
+if (string.IsNullOrEmpty(internalCallerSecret))
+{
+    app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Startup")
+        .LogWarning("ServiceRequest:Internal:MiCallerSecret is not configured — the MarineIntelligence internal create endpoint will reject every call with 401.");
+}
 
 app.UseAizenRealtime();
 

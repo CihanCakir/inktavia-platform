@@ -1,0 +1,4 @@
+@host = http://localhost:7112
+
+GET {{host}}/info
+Accept: application/json

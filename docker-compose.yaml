@@ -283,6 +283,7 @@ services:
       - vessel-api
       - service-request-api
       - cargodry-api
+      - marine-intelligence-api
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_URLS: http://+:8080
@@ -326,6 +327,12 @@ services:
       # Owner chat reads (BE_MO10a) → the Messaging module participant-scoped /conversations/mine endpoints.
       # (The owner chat WRITE reuses the service-request-api remote call above — no new base URL for the write.)
       RemoteCalls__IMessagingRemoteCall__BaseUrl: http://messaging-api:8080
+      # bff-marine-mobile/01 — MarineIntelligence owner endpoints (mi/04 + mi/05: start/poll/answer/edit/
+      # approve/reject + ai-consent). MI's controller returns raw status codes, not the usual envelope.
+      RemoteCalls__IMarineIntelligenceRemoteCall__BaseUrl: http://marine-intelligence-api:8080
+      MarineIntelligence__Mobile__StartsPerHour: 10
+      MarineIntelligence__Mobile__MaxActiveRuns: 2
+      MarineIntelligence__Mobile__ConsentTextVersion: ai-training-v1
       # Sent to modules as X-Aizen-Bff-Assertion so they honor the BFF-asserted participant identity.
       MarineMobileKeycloak__ModuleAssertionSecret: ${AIZEN_BFF_ASSERTION_SECRET:-}
       RateLimiting__PasswordRecovery__PermitPerWindow: 10
@@ -563,7 +570,6 @@ services:
       KEYCLOAK_METADATA_ADDRESS: http://keycloak:8080/realms/inktavia-realm/.well-known/openid-configuration
       KEYCLOAK_AUDIENCE: identity-api
       KEYCLOAK_REQUIRE_HTTPS_METADATA: "false"
-      ElasticApm__Enabled: "false"
       IdentityKeycloak__Enabled: "true"
       IdentityKeycloak__BaseUrl: http://keycloak:8080
       IdentityKeycloak__Realm: inktavia-realm
@@ -802,6 +808,7 @@ services:
       - redis
       - keycloak
       - rabbitmq
+      - vessel-api
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_URLS: http://+:8080
@@ -831,6 +838,12 @@ services:
       RemoteCalls__IServiceRequestReferenceDataRemoteCall__BaseUrl: http://reference-data-api:8080
       # BE_WC3b — read the dispute case chat transcript from the canonical Messaging store (internal S2S read).
       RemoteCalls__IServiceRequestMessagingRemoteCall__BaseUrl: http://messaging-api:8080
+      # marine-intelligence/05 — the internal MI-create endpoint's own vessel-ownership check.
+      RemoteCalls__IServiceRequestVesselRemoteCall__BaseUrl: http://vessel-api:8080
+      # Same config key the chart uses (ServiceRequest:Internal:MiCallerSecret); must match
+      # marine-intelligence-api's MarineIntelligence__Approval__CallerSecret above. Unset → every MI-create
+      # call fails closed (401) rather than silently trusting an unauthenticated caller.
+      ServiceRequest__Internal__MiCallerSecret: ${AIZEN_MI_CALLER_SECRET:-}
     ports:
       - "7107:8080"
     networks: [aizen]
@@ -876,7 +889,6 @@ services:
       # BE_MO11a — trust the mobile BFF assertion so the owner's validate/activate/my-kits resolve UserInfo.UserId from
       # the asserted participant (so activate and GetMyKits share one id-space). Mirrors the MO1/MO9c/MO10a fixes.
       BffAssertion__AllowedClientIds__2: marine-mobile-bff
-      ElasticApm__Enabled: "false"
     ports:
       - "7108:8080"
     networks: [aizen]
@@ -920,7 +932,6 @@ services:
       # BE-MO10a — trust the mobile BFF assertion so the owner's /conversations/mine + /by-context/mine reads resolve
       # the asserted participant. Mirrors the MO9c notification-api fix.
       BffAssertion__AllowedClientIds__2: marine-mobile-bff
-      ElasticApm__Enabled: "false"
       # Redis backplane for SignalR (MessagingHub).
       Realtime__SignalR__UseRedisBackplane: "true"
       Realtime__SignalR__RedisConnectionString: redis:6379,abortConnect=false,defaultDatabase=15
@@ -966,7 +977,6 @@ services:
       # BE-MO9c — trust the mobile BFF assertion so the owner notification surface (inbox/read/device-token/
       # preferences) resolves the asserted participant identity (ProviderProfileId). Mirrors the other module APIs.
       BffAssertion__AllowedClientIds__2: marine-mobile-bff
-      ElasticApm__Enabled: "false"
       Email__Host: ${SMTP_HOST:-}
       Email__Port: ${SMTP_PORT:-587}
       Email__User: ${SMTP_USER:-}
@@ -1039,7 +1049,6 @@ services:
       Scheduler__RouteUrl: /hangfire
       Scheduler__DatabaseKey: PaymentScheduler
       Scheduler__SchemaName: payment-scheduler
-      ElasticApm__Enabled: "false"
       BffAssertion__SharedSecret: ${AIZEN_BFF_ASSERTION_SECRET:-}
       BffAssertion__AllowedClientIds__0: provider-portal-bff
       BffAssertion__AllowedClientIds__1: admin-panel-bff
@@ -1116,6 +1125,104 @@ services:
       - "${GRAFANA_PORT:-13000}:3000"
     depends_on:
       - prometheus
+    networks: [aizen]
+
+  marine-intelligence-api:
+    build:
+      context: .
+      dockerfile: ./build/Dockerfile
+      args:
+        PROJECT: Modules/MarineIntelligence/src/Aizen.Modules.MarineIntelligence/Aizen.Modules.MarineIntelligence.csproj
+        DLL: Aizen.Modules.MarineIntelligence.dll
+    container_name: marine-intelligence-api
+    depends_on:
+      - postgres
+      - mongo
+      - redis
+      - keycloak
+      - rabbitmq
+      - vessel-api
+      - reference-data-api
+      - service-request-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ASPNETCORE_URLS: http://+:8080
+      DatabaseSettings__MarineIntelligence__Type: PostgreSQL
+      DatabaseSettings__MarineIntelligence__ConnectionString: Host=postgres;Port=5432;Database=${POSTGRES_DB:-inktavia_store};Username=${POSTGRES_USER:-aizen};Password=${POSTGRES_PASSWORD:-aizenpw}
+      DatabaseSettings__MarineIntelligenceMongo__Type: Mongo
+      DatabaseSettings__MarineIntelligenceMongo__ConnectionString: mongodb://${MONGO_USER:-aizen}:${MONGO_PASSWORD:-aizenpw}@mongo:27017/MarineIntelligence?authSource=admin
+      DistributedCache__InstanceName: "MarineIntelligence:"
+      DistributedCache__Configuration: redis:6379,abortConnect=false,defaultDatabase=14
+      MessageBroker__QueueSettings__HostName: rabbitmq
+      MessageBroker__QueueSettings__Port: 5672
+      MessageBroker__QueueSettings__UserName: ${RABBITMQ_USER:-aizen}
+      MessageBroker__QueueSettings__Password: ${RABBITMQ_PASSWORD:-aizenpw}
+      MessageBroker__QueueSettings__VirtualHost: ${RABBITMQ_VHOST:-/}
+      KEYCLOAK_AUTHORITY: http://localhost:8080/realms/inktavia-realm
+      KEYCLOAK_METADATA_ADDRESS: http://keycloak:8080/realms/inktavia-realm/.well-known/openid-configuration
+      KEYCLOAK_AUDIENCE: marine-intelligence-api
+      KEYCLOAK_REQUIRE_HTTPS_METADATA: "false"
+      BffAssertion__SharedSecret: ${AIZEN_BFF_ASSERTION_SECRET:-}
+      BffAssertion__AllowedClientIds__0: admin-panel-bff
+      BffAssertion__AllowedClientIds__1: marine-mobile-bff
+      BffAssertion__AllowedClientIds__2: provider-portal-bff
+      # marine-intelligence/03 — Tool Gateway's get_vessel_context tool.
+      RemoteCalls__IMarineIntelligenceVesselRemoteCall__BaseUrl: http://vessel-api:8080
+      # marine-intelligence/04 — ServiceCategoryCode closed list read from ReferenceData's lookup-items endpoint.
+      RemoteCalls__IMarineIntelligenceReferenceDataRemoteCall__BaseUrl: http://reference-data-api:8080
+      # marine-intelligence/05 — the ONLY path that ever creates a real SR; carries the caller secret below.
+      RemoteCalls__IMarineIntelligenceServiceRequestRemoteCall__BaseUrl: http://service-request-api:8080
+      # Same config key the chart uses (MarineIntelligence:Approval:CallerSecret), sourced from the
+      # servicerequest-internal/MI_CALLER_SECRET secret in the chart — here, a local env var. Unset →
+      # every approved action fails closed with sr-caller-unauthorized (never an open call).
+      MarineIntelligence__Approval__CallerSecret: ${AIZEN_MI_CALLER_SECRET:-}
+      # Containerised MI reaches the host's Ollama at host.docker.internal, not localhost (appsettings.
+      # Development.json's "http://localhost:11434" is for `dotnet run` directly on the host).
+      AizenAI__Providers__Ollama__Endpoint: http://host.docker.internal:11434
+    ports:
+      - "7112:8080"
+    networks: [aizen]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  trust-api:
+    build:
+      context: .
+      dockerfile: ./build/Dockerfile
+      args:
+        PROJECT: Modules/Trust/src/Aizen.Modules.Trust/Aizen.Modules.Trust.csproj
+        DLL: Aizen.Modules.Trust.dll
+    container_name: trust-api
+    depends_on:
+      - postgres
+      - mongo
+      - redis
+      - keycloak
+      - rabbitmq
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ASPNETCORE_URLS: http://+:8080
+      DatabaseSettings__Trust__Type: PostgreSQL
+      DatabaseSettings__Trust__ConnectionString: Host=postgres;Port=5432;Database=${POSTGRES_DB:-inktavia_store};Username=${POSTGRES_USER:-aizen};Password=${POSTGRES_PASSWORD:-aizenpw}
+      DatabaseSettings__TrustMongo__Type: Mongo
+      DatabaseSettings__TrustMongo__ConnectionString: mongodb://${MONGO_USER:-aizen}:${MONGO_PASSWORD:-aizenpw}@mongo:27017/Trust?authSource=admin
+      DistributedCache__InstanceName: "Trust:"
+      DistributedCache__Configuration: redis:6379,abortConnect=false,defaultDatabase=14
+      MessageBroker__QueueSettings__HostName: rabbitmq
+      MessageBroker__QueueSettings__Port: 5672
+      MessageBroker__QueueSettings__UserName: ${RABBITMQ_USER:-aizen}
+      MessageBroker__QueueSettings__Password: ${RABBITMQ_PASSWORD:-aizenpw}
+      MessageBroker__QueueSettings__VirtualHost: ${RABBITMQ_VHOST:-/}
+      KEYCLOAK_AUTHORITY: http://localhost:8080/realms/inktavia-realm
+      KEYCLOAK_METADATA_ADDRESS: http://keycloak:8080/realms/inktavia-realm/.well-known/openid-configuration
+      KEYCLOAK_AUDIENCE: trust-api
+      KEYCLOAK_REQUIRE_HTTPS_METADATA: "false"
+      BffAssertion__SharedSecret: ${AIZEN_BFF_ASSERTION_SECRET:-}
+      BffAssertion__AllowedClientIds__0: admin-panel-bff
+      BffAssertion__AllowedClientIds__1: marine-mobile-bff
+      BffAssertion__AllowedClientIds__2: provider-portal-bff
+    ports:
+      - "7113:8080"
     networks: [aizen]
 
 networks:

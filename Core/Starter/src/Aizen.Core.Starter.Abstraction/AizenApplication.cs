@@ -1,18 +1,9 @@
-using Elastic.Apm.AspNetCore;
-using Elastic.Apm.AspNetCore.DiagnosticListener;
-using Elastic.Apm.Azure.CosmosDb;
-using Elastic.Apm.Azure.ServiceBus;
-using Elastic.Apm.Azure.Storage;
-using Elastic.Apm.DiagnosticSource;
-using Elastic.Apm.Elasticsearch;
-using Elastic.Apm.EntityFrameworkCore;
-using Elastic.Apm.GrpcClient;
-using Elastic.Apm.Instrumentations.SqlClient;
-using Elastic.Apm.MongoDb;
+using Aizen.Core.Starter.Abstraction.Telemetry;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.AspNetCore.Routing;
 
@@ -25,21 +16,13 @@ public abstract class AizenApplication : IHost, IApplicationBuilder, IEndpointRo
     protected AizenApplication(WebApplication application)
     {
         _application = application;
-        _application.UseElasticApm(_application.Configuration,
-            new HttpDiagnosticsSubscriber(),
-            new SqlClientDiagnosticSubscriber(),
-            new EfCoreDiagnosticsSubscriber(),
-            new ElasticsearchDiagnosticsSubscriber(),
-            new GrpcClientDiagnosticSubscriber(),
-            new AzureMessagingServiceBusDiagnosticsSubscriber(),
-            new MicrosoftAzureServiceBusDiagnosticsSubscriber(),
-            new AzureBlobStorageDiagnosticsSubscriber(),
-            new AzureQueueStorageDiagnosticsSubscriber(),
-            new AzureFileShareStorageDiagnosticsSubscriber(),
-            new AzureCosmosDbDiagnosticsSubscriber(),
-            new MongoDbDiagnosticsSubscriber(),
-            new AspNetCoreDiagnosticSubscriber()
-        );
+
+        var metricsPort = _application.Configuration.GetSection("Telemetry").Get<AizenTelemetryOptions>()?.MetricsPort
+                           ?? new AizenTelemetryOptions().MetricsPort;
+        // AllowAnonymous: several hosts set a global FallbackPolicy requiring an authenticated user
+        // on every endpoint (Core.Auth BuilderExtensions). Prometheus has no JWT to present, and this
+        // endpoint only exists on the metrics port anyway (RequireHost), which no ingress routes to.
+        _application.MapPrometheusScrapingEndpoint("/metrics").RequireHost($"*:{metricsPort}").AllowAnonymous();
     }
 
     public void Dispose()

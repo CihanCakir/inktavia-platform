@@ -51,10 +51,20 @@ public class CheckOtpCommandValidatorTests
         result.Errors.Should().Contain(e => e.PropertyName == "PhoneNumber");
     }
 
+    [Theory]
+    [InlineData("055123456789")]
+    [InlineData("055123456789012")]
+    public void Validate_WithPhoneNumberWithinSupportedRange_ShouldPass(string phone)
+    {
+        var result = _validator.Validate(new CheckOtpCommand(phone, 123456, "some-guid"));
+
+        result.IsValid.Should().BeTrue();
+    }
+
     [Fact]
     public void Validate_WithLongPhoneNumber_ShouldFail()
     {
-        var cmd = new CheckOtpCommand("055123456789", 123456, "some-guid");
+        var cmd = new CheckOtpCommand("0551234567890123", 123456, "some-guid");
 
         var result = _validator.Validate(cmd);
 

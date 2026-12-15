@@ -22,7 +22,9 @@ public sealed class ServiceChangeOrderEntityConfiguration : IEntityTypeConfigura
 
         builder.Ignore(x => x.EffectiveTotalDelta);
 
-        builder.UseXminAsConcurrencyToken();
+        // UseXminAsConcurrencyToken() was removed from the Npgsql EF provider; this reproduces it exactly —
+        // a shadow uint property mapped to the PostgreSQL system column xmin, configured as the row version.
+        builder.Property<uint>("xmin").HasColumnName("xmin").IsRowVersion();
 
         builder.HasIndex(x => x.ServiceRequestId);
         builder.HasIndex(x => x.AcceptedOfferId);
