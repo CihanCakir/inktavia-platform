@@ -35,6 +35,10 @@ spec:
             chart: Modules/ServiceRequest/deploy/aizen-servicerequest
           - id: vessel
             chart: Modules/Vessel/deploy/aizen-vessel
+          - id: marineintelligence
+            chart: Modules/MarineIntelligence/deploy/aizen-marineintelligence
+          - id: trust
+            chart: Modules/Trust/deploy/aizen-trust
           - id: bff-adminpanel
             chart: Bff/deploy/aizen-bff-adminpanel
           - id: bff-marineprovider
@@ -61,7 +65,7 @@ spec:
           parameters:
             # ▼▼▼ TEK SÜRÜM İŞARETÇİSİ ▼▼▼
             - name: image.tag
-              value: sha-308e485
+              value: sha-5173be8
             # ▲▲▲ TEK SÜRÜM İŞARETÇİSİ ▲▲▲
             # ▼▼▼ ORTAM ANAHTARI — 0 kapalı, 1 açık ▼▼▼
             - name: replicaCount
