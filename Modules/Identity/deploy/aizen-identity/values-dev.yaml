@@ -160,11 +160,6 @@ env:
   # olculdu (WORKER Busy=14 Min=1 — borc #112). Taban 32'ye cekildi.
   - name: DOTNET_ThreadPool_MinThreads
     value: "32"
-  - name: ElasticApm__Enabled
-    value: "false"
-  - name: ElasticApm__ServerUrl
-    value: ""
-
   # ── Çalışma ortamı ───────────────────────────────────────────────────────────
   - name: ASPNETCORE_ENVIRONMENT
     value: Production

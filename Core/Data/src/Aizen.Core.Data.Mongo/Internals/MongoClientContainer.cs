@@ -3,7 +3,6 @@ using Aizen.Core.Common.Abstraction.Settings;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 using System.Collections.Concurrent;
-using Elastic.Apm.MongoDb;
 
 namespace Aizen.Core.Data.Mongo.Internals
 {
@@ -53,7 +52,6 @@ namespace Aizen.Core.Data.Mongo.Internals
             var mongoConnectionUrl = new MongoUrl(connection.Value.ConnectionString);
 
             var mongoClientSettings = MongoClientSettings.FromUrl(mongoConnectionUrl);
-            mongoClientSettings.ClusterConfigurator = builder => builder.Subscribe(new MongoDbEventSubscriber());
 
             var client = new MongoClient(mongoClientSettings);
 

@@ -268,6 +268,19 @@ jobs:
           fi
 
           sed -i -E "s|(^ +value: )sha-[0-9a-f]{7}\b|\1sha-${SHA7}|" "$F"
+          # Add new apps only when the matching image tag has been published.
+          python3 - "$F" <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path(sys.argv[1])
+          text = path.read_text()
+          anchor = "          - id: bff-adminpanel\n"
+          for cid, module in (("marineintelligence", "MarineIntelligence"), ("trust", "Trust")):
+              if f"          - id: {cid}\n" not in text:
+                  if text.count(anchor) != 1: raise SystemExit("Missing appset anchor")
+                  text = text.replace(anchor, f"          - id: {cid}\n            chart: Modules/{module}/deploy/aizen-{cid}\n" + anchor)
+          path.write_text(text)
+          PY
           grep -n "value: sha-" "$F"
 
           BRANCH="ci/dev-bump-${SHA7}"

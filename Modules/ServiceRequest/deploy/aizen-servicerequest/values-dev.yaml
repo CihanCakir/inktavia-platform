@@ -129,11 +129,6 @@ env:
   # (is olaylari, Hangfire, bus) ACIK kalir. Geri almak = bu iki satiri sil.
   - name: Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command
     value: "Warning"
-  - name: ElasticApm__Enabled
-    value: "false"
-  - name: ElasticApm__ServerUrl
-    value: ""
-
   # ── Çalışma ortamı ───────────────────────────────────────────────────────────
   - name: ASPNETCORE_ENVIRONMENT
     value: Production
@@ -236,3 +231,12 @@ env:
   # "Name or service not known" ile düşüyordu.
   - name: RemoteCalls__ICargoDrySupplyRemoteCall__BaseUrl
     value: "http://aizen-cargodry"
+  # marine-intelligence/05 decision 6 — vessel-ownership check backing the MI internal create endpoint's guard.
+  - name: RemoteCalls__IServiceRequestVesselRemoteCall__BaseUrl
+    value: "http://aizen-vessel"
+  # marine-intelligence/05 decision 6 — the MI internal create endpoint's own caller secret (not bff-assertion).
+  # optional: true so a dev pod with no servicerequest-internal secret still starts — the endpoint then fails
+  # closed with 401 for every caller (see Program.cs startup warning), never open.
+  - name: ServiceRequest__Internal__MiCallerSecret
+    valueFrom:
+      secretKeyRef: { name: servicerequest-internal, key: MI_CALLER_SECRET, optional: true }

@@ -126,11 +126,6 @@ env:
   # (is olaylari, Hangfire, bus) ACIK kalir. Geri almak = bu iki satiri sil.
   - name: Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command
     value: "Warning"
-  - name: ElasticApm__Enabled
-    value: "false"
-  - name: ElasticApm__ServerUrl
-    value: ""
-
   # ── Çalışma ortamı ───────────────────────────────────────────────────────────
   - name: ASPNETCORE_ENVIRONMENT
     value: Production

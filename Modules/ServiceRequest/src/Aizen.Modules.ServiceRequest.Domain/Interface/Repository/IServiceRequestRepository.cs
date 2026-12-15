@@ -14,6 +14,9 @@ public interface IServiceRequestRepository
     Task<ServiceRequestEntity?> GetByIdAsync(long id, CancellationToken ct = default);
     Task<ServiceRequestEntity?> GetByIdWithDetailsAsync(long id, CancellationToken ct = default);
     Task<ServiceRequestEntity?> GetByCodeAsync(string requestCode, CancellationToken ct = default);
+
+    /// <summary>marine-intelligence/05 decision 6 — idempotent replay lookup for the internal create endpoint.</summary>
+    Task<ServiceRequestEntity?> GetByExternalIdempotencyKeyAsync(Guid idempotencyKey, CancellationToken ct = default);
     Task<IReadOnlyList<ServiceRequestEntity>> GetByOwnerUserIdAsync(long ownerUserId, int skip, int take, CancellationToken ct = default);
     Task<int> CountByOwnerUserIdAsync(long ownerUserId, CancellationToken ct = default);
     Task<IReadOnlyList<ServiceRequestEntity>> GetByVesselIdAsync(long vesselId, CancellationToken ct = default);
@@ -53,4 +56,11 @@ public interface IServiceRequestRepository
     /// <summary>BE-S4 — travel-pricing details keyed by offer-item id, for the given offer items (Travel lines). Read-only.</summary>
     Task<IReadOnlyDictionary<long, TravelPricingDetailEntity>> GetTravelPricingByOfferItemIdsAsync(
         IReadOnlyCollection<long> offerItemIds, CancellationToken ct = default);
+
+    /// <summary>
+    /// Payment auto-release eligibility check — status + open-dispute flag for the given ids, in one query.
+    /// Ids with no matching row are simply absent from the result (the caller treats them as not found).
+    /// </summary>
+    Task<IReadOnlyList<ServiceRequestReleaseEligibilityRow>> GetReleaseEligibilityAsync(
+        IReadOnlyCollection<long> serviceRequestIds, CancellationToken ct = default);
 }

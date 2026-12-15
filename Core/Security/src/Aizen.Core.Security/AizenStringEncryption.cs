@@ -34,20 +34,21 @@ namespace Aizen.Core.Security
             if (!isStaticSalt.GetValueOrDefault(false))
                 new Random().NextBytes(Salt);
 
-            //Key generation:- default iterations is 1000 
+            //Key generation:- default iterations is 1000
             //and recomended is 10000
-            Rfc2898DeriveBytes pwdGen = new Rfc2898DeriveBytes(sb.ToString(), Salt, 1000);
-
-            //The default key size for RijndaelManaged is 256 bits, 
+            //The default key size for RijndaelManaged is 256 bits,
             //while the default blocksize is 128 bits.
             RijndaelManaged _RijndaelManaged = new RijndaelManaged();
             _RijndaelManaged.BlockSize = 128; //Increased it to 256 bits- max and more secure
 
-            byte[] key = pwdGen.GetBytes(_RijndaelManaged.KeySize / 8);   //This will generate a 256 bits key
-            byte[] iv = pwdGen.GetBytes(_RijndaelManaged.BlockSize / 8);  //This will generate a 256 bits IV
-
-            //On a given instance of Rfc2898DeriveBytes class,
-            //GetBytes() will always return unique byte array.
+            // SYSLIB0060: Rfc2898DeriveBytes constructors are obsolete; Pbkdf2 is the replacement. A single call
+            // sized to key+iv length reproduces the two sequential GetBytes() calls below exactly, since PBKDF2's
+            // output stream is the same whether taken in one call or split across consecutive calls on one instance.
+            byte[] derivedKeyMaterial = Rfc2898DeriveBytes.Pbkdf2(
+                sb.ToString(), Salt, 1000, HashAlgorithmName.SHA1,
+                _RijndaelManaged.KeySize / 8 + _RijndaelManaged.BlockSize / 8);
+            byte[] key = derivedKeyMaterial[..(_RijndaelManaged.KeySize / 8)];   //This will generate a 256 bits key
+            byte[] iv = derivedKeyMaterial[(_RijndaelManaged.KeySize / 8)..];    //This will generate a 256 bits IV
             _RijndaelManaged.Key = key;
             _RijndaelManaged.IV = iv;
 
@@ -93,15 +94,19 @@ namespace Aizen.Core.Security
             cipherText2 = cipherText2.Skip(16).ToArray();
 
             //Key generation:- default iterations is 1000 and recomended is 10000
-            Rfc2898DeriveBytes pwdGen = new Rfc2898DeriveBytes(sb.ToString(), Salt, 1000);
-
             //The default key size for RijndaelManaged is 256 bits,
             //while the default blocksize is 128 bits.
             RijndaelManaged _RijndaelManaged = new RijndaelManaged();
             _RijndaelManaged.BlockSize = 128; //Increase it to 256 bits- more secure
 
-            byte[] key = pwdGen.GetBytes(_RijndaelManaged.KeySize / 8);   //This will generate a 256 bits key
-            byte[] iv = pwdGen.GetBytes(_RijndaelManaged.BlockSize / 8);  //This will generate a 256 bits IV
+            // SYSLIB0060: Rfc2898DeriveBytes constructors are obsolete; Pbkdf2 is the replacement. A single call
+            // sized to key+iv length reproduces the two sequential GetBytes() calls below exactly, since PBKDF2's
+            // output stream is the same whether taken in one call or split across consecutive calls on one instance.
+            byte[] derivedKeyMaterial = Rfc2898DeriveBytes.Pbkdf2(
+                sb.ToString(), Salt, 1000, HashAlgorithmName.SHA1,
+                _RijndaelManaged.KeySize / 8 + _RijndaelManaged.BlockSize / 8);
+            byte[] key = derivedKeyMaterial[..(_RijndaelManaged.KeySize / 8)];   //This will generate a 256 bits key
+            byte[] iv = derivedKeyMaterial[(_RijndaelManaged.KeySize / 8)..];    //This will generate a 256 bits IV
 
             //On a given instance of Rfc2898DeriveBytes class,
             //GetBytes() will always return unique byte array.

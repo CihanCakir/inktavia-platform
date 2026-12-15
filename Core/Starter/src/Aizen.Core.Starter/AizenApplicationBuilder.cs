@@ -2,6 +2,7 @@
 using Aizen.Core.InfoAccessor;
 using Aizen.Core.InfoAccessor.Abstraction;
 using Aizen.Core.Starter.Abstraction;
+using Aizen.Core.Starter.Abstraction.Telemetry;
 using Aizen.Core.Starter.Api;
 using Aizen.Core.Starter.Scheduler;
 using Aizen.Core.Starter.Worker;
@@ -53,6 +54,8 @@ public class AizenApplicationBuilder
             configBuilder.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false);
 
         configBuilder.AddEnvironmentVariables();
+
+        _builder.AddAizenTelemetry(appInfo);
 
         _builder.Host.UseAizenServiceProviderFactory();
     }

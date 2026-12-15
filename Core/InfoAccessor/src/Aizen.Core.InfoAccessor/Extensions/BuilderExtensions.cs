@@ -78,9 +78,7 @@ public static class BuilderExtensions
         services.AddScoped<IAizenClientInfoAccessor>(sp =>
             sp.GetRequiredService<IAizenInfoAccessor>().ClientInfoAccessor);
 
-        // Injects Identity token roles (from X-Aizen-User-Token / AizenUserInfo) into the
-        // ClaimsPrincipal after Keycloak service token authentication completes so that
-        // [Authorize(Roles = ...)] can see application-level roles on internal module APIs.
+        // Projects roles carried on AizenUserInfo (if any) onto the ClaimsPrincipal after authentication.
         services.AddTransient<IClaimsTransformation, AizenIdentityClaimsTransformation>();
 
         return services;

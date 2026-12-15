@@ -32,6 +32,7 @@ import json, os, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 NS = sys.argv[1] if len(sys.argv) > 1 else "inktavia-prod"
 NODE_IP = os.environ.get("NODE_IP", "192.168.1.50")
+METRICS_PORT = os.environ.get("METRICS_PORT", "9464")
 
 comps = json.load(open(os.path.join(ROOT, "build/components.json"), encoding="utf-8"))["components"]
 mods = [f"aizen-{c['id']}" for c in comps if c["kind"] == "module"]
@@ -108,4 +109,20 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+
+    # 4) Prometheus (namespace monitoring) — platform/02, metrics portu DIŞINDA hiçbir şey
+    #    açmaz. BFF'lere bilerek eklenmedi: BFF'lerin bugün hiçbir NetworkPolicy'si yok (tam
+    #    açık), o yüzden bu job onları zaten değiştirmeden okuyabiliyor; BFF'leri de bir
+    #    policy'nin podSelector'üne sokmak default-deny'a çevirir ve ingress-nginx/kubelet
+    #    için de kural eklemek gerekir — bu, kapsamı aşan ayrı bir karar (platform/04).
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app: prometheus
+      ports:
+        - protocol: TCP
+          port: {METRICS_PORT}
 """)

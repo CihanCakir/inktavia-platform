@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Aizen.Core.AI.Abstraction\Aizen.Core.AI.Abstraction.csproj" />
+    <ProjectReference Include="..\Aizen.Core.AI\Aizen.Core.AI.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      Provider-neutral IChatClient / IEmbeddingGenerator contracts that Microsoft Agent Framework and every vendor
+      chat SDK implement (core-ai/02's provider packages, OpenAI, Azure OpenAI, etc.). Vendor SDK packages are
+      referenced only by their own Core/AI provider package or by a host module — never here. 10.11.0 is the floor
+      of the current Microsoft.Agents.AI.OpenAI release; it pulls Microsoft.Extensions.* 10.0.x packages, so
+      restore it together with the 8.0.x ones before merging (or after the .NET 10 move).
+    -->
+    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="10.11.0" />
+  </ItemGroup>
+
+</Project>

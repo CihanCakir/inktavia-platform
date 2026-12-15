@@ -128,11 +128,6 @@ env:
   # (is olaylari, Hangfire, bus) ACIK kalir. Geri almak = bu iki satiri sil.
   - name: Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command
     value: "Warning"
-  - name: ElasticApm__Enabled
-    value: "false"
-  - name: ElasticApm__ServerUrl
-    value: ""
-
   # ── Çalışma ortamı ───────────────────────────────────────────────────────────
   - name: ASPNETCORE_ENVIRONMENT
     value: Production
@@ -143,10 +138,11 @@ env:
   # Tek veritabanı (inktavia_store), modül başına ayrı PostgreSQL şeması.
   # Maximum Pool Size=5 KRİTİK: max_connections=200 ve 15 servis var (15×12=180).
   # appsettings'teki 300 değeri 15 modülde 4500 bağlantı demekti.
-  # DEV ONLY — shorten the stuck-escrow safety net so approved escrows release on the next hourly
-  # PaymentAutoReleaseEligibilityJob run instead of waiting 72h (E2E B3). NOT 0: the job treats EVERY
-  # Captured SR tx as stuck regardless of SR state, so 0 would auto-release freshly accepted escrows
-  # mid-test. 1h keeps a grace window. Remove for prod parity (default 72).
+  # DEV ONLY — shorten the stuck-escrow safety net so an SR-confirmed completed escrow releases on the
+  # next hourly PaymentAutoReleaseEligibilityJob run instead of waiting 72h (E2E B3). The job now confirms
+  # SR completion via RemoteCalls__IPaymentServiceRequestRemoteCall before releasing, so a freshly accepted
+  # (still in-progress) escrow is skipped regardless of this value. 1h keeps a grace window for genuinely
+  # stuck/dropped-message cases. Remove for prod parity (default 72).
   - name: Payment__AutoReleaseHours
     value: "1"
   - name: DatabaseSettings__Payment__Type
@@ -247,8 +243,11 @@ env:
   # AizenHttpClientFactory.cs:169 — anahtar yoksa BaseAddress boş → KeyNotFoundException / new Uri(null).
   # IPaymentFileStorageRemoteCall → FileStorage (upload-sessions, files/{id}/access/read-url)
   #   [Authorize, Authorization iletiliyor]. IPaymentReferenceDataRemoteCall → ReferenceData
-  #   (system-parameters/*) [AllowAnonymous]. İkisinde de yalnız BaseUrl eksikti.
+  #   (system-parameters/*) [AllowAnonymous]. IPaymentServiceRequestRemoteCall → ServiceRequest
+  #   (internal/payment/release-eligibility) [AllowAnonymous]. Hepsinde yalnız BaseUrl eksikti.
   - name: RemoteCalls__IPaymentFileStorageRemoteCall__BaseUrl
     value: "http://aizen-filestorage"
   - name: RemoteCalls__IPaymentReferenceDataRemoteCall__BaseUrl
     value: "http://aizen-referencedata"
+  - name: RemoteCalls__IPaymentServiceRequestRemoteCall__BaseUrl
+    value: "http://aizen-servicerequest"

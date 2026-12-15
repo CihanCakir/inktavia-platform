@@ -18,82 +18,10 @@ namespace Aizen.Modules.FileStorage.Repository.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("file_storage")
-                .HasAnnotation("ProductVersion", "8.0.7")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
-
-            modelBuilder.Entity("Aizen.Modules.FileStorage.Domain.Entities.Access.FileAccessPolicyEntity", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
-
-                    b.Property<string>("AllowedOperations")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.Property<string>("AllowedOwnerEntityType")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<string>("AllowedOwnerModule")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.Property<DateTime?>("CreateDate")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("CreateHost")
-                        .HasColumnType("text");
-
-                    b.Property<long?>("CreateUserId")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTime?>("DeletedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<long?>("DeletedBy")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTime?>("ExpiresAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<long>("FileId")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean");
-
-                    b.Property<bool>("IsDeleted")
-                        .HasColumnType("boolean");
-
-                    b.Property<DateTime?>("ModifyDate")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("ModifyHost")
-                        .HasColumnType("text");
-
-                    b.Property<long?>("ModifyUserId")
-                        .HasColumnType("bigint");
-
-                    b.Property<Guid?>("PublicId")
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("Visibility")
-                        .HasColumnType("integer");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("FileId")
-                        .IsUnique();
-
-                    b.ToTable("file_access_policies", "file_storage");
-                });
 
             modelBuilder.Entity("Aizen.Modules.FileStorage.Domain.Entities.Access.FileOwnerReferenceEntity", b =>
                 {
@@ -246,8 +174,7 @@ namespace Aizen.Modules.FileStorage.Repository.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
-                    b.Property<Guid?>("PublicId")
-                        .ValueGeneratedOnAddOrUpdate()
+                    b.Property<Guid>("PublicId")
                         .HasColumnType("uuid");
 
                     b.Property<long>("SizeInBytes")
@@ -283,82 +210,6 @@ namespace Aizen.Modules.FileStorage.Repository.Migrations
                     b.HasIndex("Status");
 
                     b.ToTable("files", "file_storage");
-                });
-
-            modelBuilder.Entity("Aizen.Modules.FileStorage.Domain.Entities.File.FileVersionEntity", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
-
-                    b.Property<string>("BucketName")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<string>("Checksum")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
-                    b.Property<DateTime?>("CreateDate")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("CreateHost")
-                        .HasColumnType("text");
-
-                    b.Property<long?>("CreateUserId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("CreatedByUserId")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTime?>("DeletedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<long?>("DeletedBy")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("FileId")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean");
-
-                    b.Property<bool>("IsDeleted")
-                        .HasColumnType("boolean");
-
-                    b.Property<DateTime?>("ModifyDate")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("ModifyHost")
-                        .HasColumnType("text");
-
-                    b.Property<long?>("ModifyUserId")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("ObjectKey")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
-
-                    b.Property<Guid?>("PublicId")
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("uuid");
-
-                    b.Property<long>("SizeInBytes")
-                        .HasColumnType("bigint");
-
-                    b.Property<int>("VersionNo")
-                        .HasColumnType("integer");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("FileId", "VersionNo")
-                        .IsUnique();
-
-                    b.ToTable("file_versions", "file_storage");
                 });
 
             modelBuilder.Entity("Aizen.Modules.FileStorage.Domain.Entities.Processing.FileProcessingJobEntity", b =>
@@ -548,32 +399,10 @@ namespace Aizen.Modules.FileStorage.Repository.Migrations
                     b.ToTable("file_upload_sessions", "file_storage");
                 });
 
-            modelBuilder.Entity("Aizen.Modules.FileStorage.Domain.Entities.Access.FileAccessPolicyEntity", b =>
-                {
-                    b.HasOne("Aizen.Modules.FileStorage.Domain.Entities.File.FileEntity", "File")
-                        .WithMany()
-                        .HasForeignKey("FileId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("File");
-                });
-
             modelBuilder.Entity("Aizen.Modules.FileStorage.Domain.Entities.Access.FileOwnerReferenceEntity", b =>
                 {
                     b.HasOne("Aizen.Modules.FileStorage.Domain.Entities.File.FileEntity", "File")
                         .WithMany("OwnerReferences")
-                        .HasForeignKey("FileId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("File");
-                });
-
-            modelBuilder.Entity("Aizen.Modules.FileStorage.Domain.Entities.File.FileVersionEntity", b =>
-                {
-                    b.HasOne("Aizen.Modules.FileStorage.Domain.Entities.File.FileEntity", "File")
-                        .WithMany()
                         .HasForeignKey("FileId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();

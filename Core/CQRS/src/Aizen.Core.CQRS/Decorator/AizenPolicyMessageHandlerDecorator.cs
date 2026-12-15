@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Aizen.Core.CQRS.Abstraction.Handler;
 using Aizen.Core.CQRS.Abstraction.Message;
 using Polly;
@@ -100,7 +101,9 @@ public class AizenPolicyMessageHandlerDecorator<TRequest, TResult> : IAizenReque
         }
         catch (Exception e)
         {
-            Elastic.Apm.Agent.Tracer?.CurrentTransaction?.CaptureException(e);
+            var activity = Activity.Current;
+            activity?.AddException(e);
+            activity?.SetStatus(ActivityStatusCode.Error, e.Message);
             if (_result != null && _exceptions.Any(x => x.IsInstanceOfType(e)))
             {
                 return _result;

@@ -2,7 +2,6 @@ namespace Aizen.Modules.Content.Core;
 
 /// <summary>
 /// Keycloak/application role names and endpoint role sets for the Content module (§7).
-/// Application roles are carried in the Identity token and surfaced via AizenIdentityClaimsTransformation.
 /// </summary>
 public static class ContentRoles
 {

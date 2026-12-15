@@ -8,7 +8,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using StackExchange.Redis;
 using System.Text.Json;
-using Elastic.Apm.StackExchange.Redis;
+using OpenTelemetry.Instrumentation.StackExchangeRedis;
 
 namespace Aizen.Core.Cache;
 
@@ -20,12 +20,12 @@ internal sealed class AizenDistributedCache : AizenCacheBase, IAizenDistributedC
     private readonly string _instanceName;
     private static ConnectionMultiplexer _connectionMultiplexer;
     private static IDatabase _database;
-    public AizenDistributedCache(IOptions<RedisCacheOptions> options)
+    public AizenDistributedCache(IOptions<RedisCacheOptions> options, StackExchangeRedisInstrumentation redisInstrumentation)
     {
         this._distributedCache = new RedisCache(options);
         this._instanceName = options.Value.InstanceName ?? string.Empty;
         _connectionMultiplexer = ConnectionMultiplexer.Connect(Connection.RedisConnection);
-        _connectionMultiplexer.UseElasticApm();
+        redisInstrumentation.AddConnection(_connectionMultiplexer);
         _database = _connectionMultiplexer.GetDatabase();
 
     }

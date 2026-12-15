@@ -39,11 +39,17 @@ public sealed class PaymentPlanSeedTests
         (await ResolveForPlanAsync(db, "STANDARD")).Should().Be(0.12m);
         (await ResolveForPlanAsync(db, "PREMIUM_PARTNER")).Should().Be(0.09m);
 
+        // Global rules are keyed by RuleCode (not "RuleCode IS NULL") since commit db42faef ("WC2 Completed"):
+        // every seed-owned base rule carries a stable, unique RuleCode because the economics line-commission
+        // gate rejects a resolved-but-code-less rule. So the seeded global fallback has RuleCode = "CR-GLOBAL-
+        // DEFAULT", not null — asserting NotBeNullOrWhiteSpace here instead of filtering on RuleCode == null.
         var globals = await db.CommissionRules
-            .Where(r => r.RuleType == CommissionRuleType.Global && r.RuleCode == null)
+            .Where(r => r.RuleType == CommissionRuleType.Global)
             .ToListAsync();
-        globals.Should().HaveCount(1);
+        globals.Should().HaveCount(1, "the seed must produce exactly one global fallback rule, never a duplicate");
         globals[0].CommissionRate.Should().Be(0.15m);
+        globals[0].RuleCode.Should().NotBeNullOrWhiteSpace(
+            "every seed-owned base rule must carry a stable RuleCode (required by the economics line-commission gate)");
     }
 
     [Fact]

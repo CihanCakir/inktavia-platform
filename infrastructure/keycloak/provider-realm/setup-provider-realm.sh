@@ -111,7 +111,7 @@ echo "    provider-portal-bff id=$BFF_ID"
 # Each module validates aud == KEYCLOAK_AUDIENCE (e.g. cargodry-api), so the BFF token MUST
 # carry every callable module id in its `aud`. One oidc-audience-mapper per module.
 for AUD in identity-api reference-data-api vessel-api file-storage-api \
-           service-request-api messaging-api notification-api cargodry-api payment-api; do
+           service-request-api messaging-api notification-api cargodry-api payment-api marine-intelligence-api trust-api; do
   echo "==> Adding service-token audience mapper aud-$AUD on provider-portal-bff"
   kc create "clients/$BFF_ID/protocol-mappers/models" -r "$REALM" \
     -s name="aud-$AUD" \

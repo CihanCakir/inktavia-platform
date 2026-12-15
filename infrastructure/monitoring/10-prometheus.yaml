@@ -60,6 +60,26 @@ data:
       - job_name: rabbitmq              # host rabbitmq_prometheus plugin'i 2026-09-07'de acildi
         static_configs:
           - targets: ['192.168.1.50:15692']
+      # platform/02: Aizen module + BFF application metrics (OpenTelemetry Prometheus exporter,
+      # separate metrics port — see Telemetry:MetricsPort, default 9464). Modules sit behind
+      # modules-ingress-restricted (see networkpolicy-inktavia-*.yaml); the monitoring-namespace
+      # rule there is what lets this job actually reach them. BFFs have no NetworkPolicy object at
+      # all today (fully open), so this job already reaches them with nothing extra to add.
+      - job_name: aizen-services
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: [inktavia-dev, inktavia-prod]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+            regex: 'aizen-(cargodry|content|filestorage|identity|messaging|notification|payment|profile|referencedata|servicerequest|vessel|marineintelligence|trust|bff-adminpanel|bff-marineprovider|bff-marine-web|bff-marine-mobile)'
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+            target_label: service
+          - source_labels: [__meta_kubernetes_pod_ip]
+            regex: '(.+)'
+            replacement: '${1}:9464'
+            target_label: __address__
 ---
 apiVersion: apps/v1
 kind: Deployment

@@ -1,0 +1,153 @@
+# aizen-marineintelligence — dev values
+#
+# This file lives in the repository: never put secrets here. Secrets are injected from Kubernetes Secrets.
+# $(VAR) expansion works only for variables defined earlier in the env list.
+replicaCount: 1
+
+image:
+  repository: ghcr.io/cihancakir/inktavia/marineintelligence
+  pullPolicy: IfNotPresent
+  tag: ""          # Required: passed at deploy time (--set image.tag=sha-<7hex>)
+
+imagePullSecrets:
+  - name: ghcr-pull
+
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podSecurityContext: {}
+securityContext: {}
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8080
+
+# Ingress stays disabled: services are reachable only inside the cluster.
+ingress:
+  enabled: false
+  className: "nginx"
+  annotations: {}
+  hosts: []
+  tls: []
+
+probes:
+  path: /info
+  startup:
+    periodSeconds: 5
+    failureThreshold: 60
+
+resources:
+  requests:
+    cpu: 25m
+    memory: 120Mi
+  limits:
+    cpu: 1000m
+    memory: 300Mi
+
+autoscaling:
+  enabled: false
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+env:
+  - name: POSTGRES_PASSWORD
+    valueFrom:
+      secretKeyRef: { name: platform-credentials, key: POSTGRES_PASSWORD }
+  - name: MONGO_PASSWORD
+    valueFrom:
+      secretKeyRef: { name: platform-credentials, key: MONGO_PASSWORD }
+  - name: REDIS_PASSWORD
+    valueFrom:
+      secretKeyRef: { name: platform-credentials, key: REDIS_PASSWORD }
+  - name: RABBITMQ_PASSWORD
+    valueFrom:
+      secretKeyRef: { name: platform-credentials, key: RABBITMQ_PASSWORD }
+  - name: Logging__Console__FormatterName
+    value: "json"
+  - name: Logging__Console__FormatterOptions__SingleLine
+    value: "true"
+  - name: Logging__Console__FormatterOptions__IncludeScopes
+    value: "true"
+  - name: Logging__Console__FormatterOptions__TimestampFormat
+    value: "yyyy-MM-ddTHH:mm:ss.fffZ"
+  - name: Logging__Console__FormatterOptions__UseUtcTimestamp
+    value: "true"
+  - name: Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command
+    value: "Warning"
+  - name: ASPNETCORE_ENVIRONMENT
+    value: "Production"
+  - name: TZ
+    value: "Europe/Istanbul"
+  - name: DatabaseSettings__MarineIntelligence__Type
+    value: "PostgreSQL"
+  - name: DatabaseSettings__MarineIntelligence__ConnectionString
+    value: "Host=postgres;Port=5432;Database=inktavia_store_dev;Username=aizen;Password=$(POSTGRES_PASSWORD);Maximum Pool Size=5"
+  - name: DatabaseSettings__MarineIntelligenceMongo__Type
+    value: "Mongo"
+  - name: DatabaseSettings__MarineIntelligenceMongo__ConnectionString
+    value: "mongodb://aizen:$(MONGO_PASSWORD)@mongo:27017/MarineIntelligence_dev?authSource=admin"
+  - name: DistributedCache__InstanceName
+    value: "MarineIntelligence:"
+  - name: DistributedCache__Configuration
+    value: "redis:6379,password=$(REDIS_PASSWORD),abortConnect=False,defaultDatabase=14"
+  - name: MessageBroker__QueueSettings__HostName
+    value: "rabbitmq"
+  - name: MessageBroker__QueueSettings__Port
+    value: "5672"
+  - name: MessageBroker__QueueSettings__VirtualHost
+    value: "/dev"
+  - name: MessageBroker__QueueSettings__UserName
+    value: "aizen"
+  - name: MessageBroker__QueueSettings__Password
+    value: "$(RABBITMQ_PASSWORD)"
+  - name: Keycloak__Authority
+    value: "https://auth.inktavia.com/realms/inktavia-realm"
+  - name: Keycloak__MetadataAddress
+    value: "http://keycloak:8080/realms/inktavia-realm/.well-known/openid-configuration"
+  - name: Keycloak__Audience
+    value: "marine-intelligence-api"
+  - name: Keycloak__RequireHttpsMetadata
+    value: "false"
+  - name: BffAssertion__SharedSecret
+    valueFrom:
+      secretKeyRef: { name: bff-assertion, key: SharedSecret }
+  - name: BffAssertion__AllowedClientIds__0
+    value: "admin-panel-bff"
+  - name: BffAssertion__AllowedClientIds__1
+    value: "marine-mobile-bff"
+  - name: BffAssertion__AllowedClientIds__2
+    value: "provider-portal-bff"
+  # marine-intelligence/02b — back to "none": the cluster cannot reach the owner's laptop (Ollama is local-only,
+  # see appsettings.Development.json) and the marineintelligence-ai secret does not exist yet — with "anthropic"
+  # the dev pod crash-loops by design (missing key fails fast, no silent fallback). Switch to "anthropic" after
+  # the marineintelligence-ai secret exists. ModelId stays set so switching back is one value, not two.
+  - name: AizenAI__Gateway__Chat__Provider
+    value: "none"
+  - name: AizenAI__Gateway__Chat__ModelId
+    value: "claude-haiku-5-5"
+  - name: AizenAI__Providers__Anthropic__ApiKey
+    valueFrom:
+      secretKeyRef: { name: marineintelligence-ai, key: ANTHROPIC_API_KEY, optional: true }
+  # marine-intelligence/03 — Tool Gateway's get_vessel_context tool calls Vessel's cluster-internal endpoint.
+  - name: RemoteCalls__IMarineIntelligenceVesselRemoteCall__BaseUrl
+    value: "http://aizen-vessel"
+  # marine-intelligence/04 — ServiceCategoryCode closed list read from ReferenceData's public lookup-items endpoint.
+  - name: RemoteCalls__IMarineIntelligenceReferenceDataRemoteCall__BaseUrl
+    value: "http://aizen-referencedata"
+  # marine-intelligence/05 — the ONLY path that ever creates a real SR (decision 4); writes, so it carries the
+  # caller secret below. optional: true so a dev pod with no servicerequest-internal secret still starts — every
+  # approved action then fails closed with sr-caller-unauthorized (never an open call).
+  - name: RemoteCalls__IMarineIntelligenceServiceRequestRemoteCall__BaseUrl
+    value: "http://aizen-servicerequest"
+  - name: MarineIntelligence__Approval__CallerSecret
+    valueFrom:
+      secretKeyRef: { name: servicerequest-internal, key: MI_CALLER_SECRET, optional: true }

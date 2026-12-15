@@ -18,7 +18,7 @@ namespace Aizen.Modules.ServiceRequest.Repository.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("servicerequest")
-                .HasAnnotation("ProductVersion", "8.0.7")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1997,6 +1997,9 @@ namespace Aizen.Modules.ServiceRequest.Repository.Migrations
                     b.Property<DateTime?>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("ExternalIdempotencyKey")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
@@ -2082,6 +2085,13 @@ namespace Aizen.Modules.ServiceRequest.Repository.Migrations
                     b.Property<DateTime?>("ShippedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Source")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<long?>("SourceReference")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -2104,6 +2114,10 @@ namespace Aizen.Modules.ServiceRequest.Repository.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CreateDate");
+
+                    b.HasIndex("ExternalIdempotencyKey")
+                        .IsUnique()
+                        .HasFilter("\"ExternalIdempotencyKey\" IS NOT NULL");
 
                     b.HasIndex("OwnerUserId");
 

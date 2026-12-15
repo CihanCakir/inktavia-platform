@@ -5,13 +5,10 @@ using System.Security.Claims;
 namespace Aizen.Core.InfoAccessor;
 
 /// <summary>
-/// Injects Identity token roles from <see cref="AizenUserInfo"/> into the active <see cref="ClaimsPrincipal"/>
-/// after service token authentication (Keycloak) completes. This is required because internal module APIs
-/// receive the Keycloak service token in the <c>Authorization</c> header (for BFF identity), while the
-/// real user roles are carried in the Identity token parsed from <c>X-Aizen-User-Token</c> by
-/// <see cref="Middlewares.AizenUserInfoMiddleware"/> which runs before authentication. Without this
-/// transformation, <c>[Authorize(Roles = ...)]</c> would check the Keycloak service account principal
-/// and never find application-level roles such as &quot;Admin&quot;.
+/// Projects the roles carried on <see cref="AizenUserInfo"/> onto the active <see cref="ClaimsPrincipal"/>
+/// after authentication completes. <see cref="AizenUserInfo"/> is populated by
+/// <see cref="Middlewares.AizenUserInfoMiddleware"/> from the trusted-BFF assertion only; that assertion
+/// carries no roles, so <c>[Authorize(Roles = ...)]</c> is decided by the claims of the validated token.
 /// </summary>
 internal sealed class AizenIdentityClaimsTransformation : IClaimsTransformation
 {

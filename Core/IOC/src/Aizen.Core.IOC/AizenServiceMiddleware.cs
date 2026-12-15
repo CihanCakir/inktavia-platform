@@ -1,6 +1,6 @@
+using System.Reflection;
 using Autofac.Core;
 using Autofac.Core.Resolving.Pipeline;
-using AutoMapper.Internal;
 using FluentValidation;
 using ImpromptuInterface;
 using Aizen.Core.Cache.Abstraction;
@@ -15,6 +15,13 @@ namespace Aizen.Core.IOC;
 
 public class AizenServiceMiddleware : IResolveMiddleware
 {
+    // DeclaredOnly is required: AizenServiceDecorator<T> derives from DispatchProxy, which has its own static
+    // Create<T, TProxy>() — without DeclaredOnly, GetMethod would see two "Create" overloads (the inherited one
+    // and AizenServiceDecorator<T>.Create(TDecorated)) and throw AmbiguousMatchException. NonPublic is included
+    // to match the original helper's search scope.
+    private const BindingFlags StaticDeclaredFlags =
+        BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+
     public PipelinePhase Phase => PipelinePhase.Activation;
 
     private readonly Type[] serviceTypes =
@@ -51,7 +58,7 @@ public class AizenServiceMiddleware : IResolveMiddleware
                 serviceTypes.Any(x => IsAssignableToGenericType(serviceType, x) || serviceType.IsAssignableTo(x)))
             {
                 var decoratedServiceType = typeof(AizenServiceDecorator<>).MakeGenericType(serviceType);
-                var decoratedService = decoratedServiceType.GetStaticMethod("Create")
+                var decoratedService = decoratedServiceType.GetMethod("Create", StaticDeclaredFlags)
                     .Invoke(null, new[] {context.Instance});
                 var decoratedServiceAsInterface = Impromptu.DynamicActLike(decoratedService, serviceType);
                 context.Instance = decoratedServiceAsInterface;

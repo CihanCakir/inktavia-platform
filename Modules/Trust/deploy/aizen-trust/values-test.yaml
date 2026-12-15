@@ -1,0 +1,116 @@
+# aizen-trust — test values
+#
+# This file lives in the repository: never put secrets here. Secrets are injected from Kubernetes Secrets.
+# $(VAR) expansion works only for variables defined earlier in the env list.
+replicaCount: 1
+
+image:
+  repository: ghcr.io/cihancakir/inktavia/trust
+  pullPolicy: IfNotPresent
+  tag: ""          # Required: passed at deploy time (--set image.tag=sha-<7hex>)
+
+imagePullSecrets:
+  - name: ghcr-pull
+
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podSecurityContext: {}
+securityContext: {}
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8080
+
+# Ingress stays disabled: services are reachable only inside the cluster.
+ingress:
+  enabled: false
+  className: "nginx"
+  annotations: {}
+  hosts: []
+  tls: []
+
+probes:
+  path: /info
+  startup:
+    periodSeconds: 5
+    failureThreshold: 60
+
+resources:
+  requests:
+    cpu: 25m
+    memory: 120Mi
+  limits:
+    cpu: 1000m
+    memory: 300Mi
+
+autoscaling:
+  enabled: false
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+env:
+  - name: POSTGRES_PASSWORD
+    valueFrom:
+      secretKeyRef: { name: platform-credentials, key: POSTGRES_PASSWORD }
+  - name: MONGO_PASSWORD
+    valueFrom:
+      secretKeyRef: { name: platform-credentials, key: MONGO_PASSWORD }
+  - name: REDIS_PASSWORD
+    valueFrom:
+      secretKeyRef: { name: platform-credentials, key: REDIS_PASSWORD }
+  - name: RABBITMQ_PASSWORD
+    valueFrom:
+      secretKeyRef: { name: platform-credentials, key: RABBITMQ_PASSWORD }
+  - name: ASPNETCORE_ENVIRONMENT
+    value: "test"
+  - name: TZ
+    value: "Europe/Istanbul"
+  - name: DatabaseSettings__Trust__Type
+    value: "PostgreSQL"
+  - name: DatabaseSettings__Trust__ConnectionString
+    value: "Host=postgres;Port=5432;Database=inktavia_store_test;Username=aizen;Password=$(POSTGRES_PASSWORD);Maximum Pool Size=5"
+  - name: DatabaseSettings__TrustMongo__Type
+    value: "Mongo"
+  - name: DatabaseSettings__TrustMongo__ConnectionString
+    value: "mongodb://aizen:$(MONGO_PASSWORD)@mongo:27017/Trust_test?authSource=admin"
+  - name: DistributedCache__InstanceName
+    value: "Trust:"
+  - name: DistributedCache__Configuration
+    value: "redis:6379,password=$(REDIS_PASSWORD),abortConnect=False,defaultDatabase=12"
+  - name: MessageBroker__QueueSettings__HostName
+    value: "rabbitmq"
+  - name: MessageBroker__QueueSettings__Port
+    value: "5672"
+  - name: MessageBroker__QueueSettings__VirtualHost
+    value: "/test"
+  - name: MessageBroker__QueueSettings__UserName
+    value: "aizen"
+  - name: MessageBroker__QueueSettings__Password
+    value: "$(RABBITMQ_PASSWORD)"
+  - name: Keycloak__Authority
+    value: "https://auth.inktavia.com/realms/inktavia-realm"
+  - name: Keycloak__MetadataAddress
+    value: "http://keycloak:8080/realms/inktavia-realm/.well-known/openid-configuration"
+  - name: Keycloak__Audience
+    value: "trust-api"
+  - name: Keycloak__RequireHttpsMetadata
+    value: "false"
+  - name: BffAssertion__SharedSecret
+    valueFrom:
+      secretKeyRef: { name: bff-assertion, key: SharedSecret }
+  - name: BffAssertion__AllowedClientIds__0
+    value: "admin-panel-bff"
+  - name: BffAssertion__AllowedClientIds__1
+    value: "marine-mobile-bff"
+  - name: BffAssertion__AllowedClientIds__2
+    value: "provider-portal-bff"

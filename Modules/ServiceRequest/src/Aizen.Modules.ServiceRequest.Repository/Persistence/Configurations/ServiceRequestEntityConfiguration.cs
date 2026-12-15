@@ -66,6 +66,10 @@ public sealed class ServiceRequestEntityConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.PublishedAt);
         builder.Property(x => x.ContentUpdatedAt);
 
+        // marine-intelligence/05 decision 6 — idempotent agent-created SRs (additive, nullable).
+        builder.Property(x => x.Source).HasMaxLength(50);
+        builder.HasIndex(x => x.ExternalIdempotencyKey).IsUnique().HasFilter("\"ExternalIdempotencyKey\" IS NOT NULL");
+
         // Discovery indexes
         builder.HasIndex(x => new { x.Status, x.LocationCityCode });
         builder.HasIndex(x => new { x.Status, x.PublishedAt });

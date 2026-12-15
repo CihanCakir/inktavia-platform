@@ -32,6 +32,7 @@ public sealed class GetAdminServiceRequestStatusBreakdownHandlerTests
         public Task<ServiceRequestEntity?> GetByIdAsync(long id, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<ServiceRequestEntity?> GetByIdWithDetailsAsync(long id, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<ServiceRequestEntity?> GetByCodeAsync(string requestCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<ServiceRequestEntity?> GetByExternalIdempotencyKeyAsync(Guid idempotencyKey, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<ServiceRequestEntity?> GetOldestOpenCargoDrySupplyAsync(long ownerUserId, long vesselId, string productCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<long>> GetCargoDrySupplyAcceptTimedOutIdsAsync(DateTime nowUtc, int maxBatch, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<long>> GetCargoDrySupplyAutoCompleteDueIdsAsync(DateTime nowUtc, int maxBatch, CancellationToken ct = default) => throw new NotImplementedException();
@@ -50,6 +51,7 @@ public sealed class GetAdminServiceRequestStatusBreakdownHandlerTests
         public Task AddAsync(ServiceRequestEntity entity, CancellationToken ct = default) => throw new NotImplementedException();
         public void Update(ServiceRequestEntity entity) => throw new NotImplementedException();
         public Task<IReadOnlyDictionary<long, TravelPricingDetailEntity>> GetTravelPricingByOfferItemIdsAsync(IReadOnlyCollection<long> offerItemIds, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<ServiceRequestReleaseEligibilityRow>> GetReleaseEligibilityAsync(IReadOnlyCollection<long> serviceRequestIds, CancellationToken ct = default) => throw new NotImplementedException();
     }
 
     [Fact]
