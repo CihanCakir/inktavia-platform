@@ -77,11 +77,11 @@ public sealed class PushNotificationDispatcher : INotificationDispatcher
                 var messageId = token.Platform switch
                 {
                     PushPlatform.WebPush => await _webPushSender.SendAsync(
-                        token, notification.Title, notification.Body,
+                        token, notification.DeliveryTitle(), notification.DeliveryBody(),
                         dataJson, ct),
 
                     PushPlatform.Fcm => await _fcmSender.SendAsync(
-                        token.DeviceToken, notification.Title, notification.Body,
+                        token.DeviceToken, notification.DeliveryTitle(), notification.DeliveryBody(),
                         dataJson, ct),
 
                     PushPlatform.Apns => throw new NotImplementedException(

@@ -17,6 +17,9 @@ namespace Aizen.Modules.Notification.Application.Command.SendNotification;
 public sealed class SendNotificationCommandHandler
     : AizenCommandHandler<SendNotificationCommand, SendNotificationResponse>
 {
+    // Each SaveChanges owns its short write. Do not wrap transport I/O in CQRS transactions.
+    public override bool IsTransactional => false;
+
     private readonly INotificationRepository           _notificationRepository;
     private readonly INotificationTemplateRepository   _templateRepository;
     private readonly INotificationPreferenceRepository _preferenceRepository;
@@ -100,6 +103,9 @@ public sealed class SendNotificationCommandHandler
             request.ReferenceType, request.ReferenceId,
             locale, rendered.DeepLink);
 
+        if (request.Type == NotificationType.PasswordRecoveryOtp)
+            entity.PrepareSensitiveDelivery();
+
         await _notificationRepository.AddAsync(entity, cancellationToken);
 
         try
@@ -111,18 +117,16 @@ public sealed class SendNotificationCommandHandler
             _logger.LogError(ex,
                 "Dispatch failed for NotificationId={Id} Channel={Channel}",
                 entity.Id, request.Channel);
+            // A successful transport followed by a failed save must not become a retryable failure.
+            if (entity.Status == NotificationStatus.Sent)
+                return new SendNotificationResponse { NotificationId = entity.Id, Dispatched = false };
             entity.MarkAsFailed();
             await _notificationRepository.UpdateAsync(entity, cancellationToken);
         }
 
-        // Redact sensitive content (e.g. OTP) from the persisted body after dispatch
-        if (request.Type == NotificationType.PasswordRecoveryOtp
-            && request.Variables.TryGetValue("otp", out var otp)
-            && !string.IsNullOrEmpty(otp))
+        finally
         {
-            var redactedBody = body.Replace(otp, new string('\u2022', otp.Length));
-            entity.RedactBody(redactedBody);
-            await _notificationRepository.UpdateAsync(entity, cancellationToken);
+            entity.ClearDeliveryContent();
         }
 
         // Bump recipient's cache generation so their notification list refreshes
@@ -143,7 +147,7 @@ public sealed class SendNotificationCommandHandler
                     Type            = request.Type,
                     Channel         = request.Channel,
                     Status          = entity.Status,
-                    Title           = title,
+                    Title           = entity.Title,
                     SentAt          = DateTimeOffset.UtcNow,
                     ReferenceType   = request.ReferenceType,
                     ReferenceId     = request.ReferenceId,
