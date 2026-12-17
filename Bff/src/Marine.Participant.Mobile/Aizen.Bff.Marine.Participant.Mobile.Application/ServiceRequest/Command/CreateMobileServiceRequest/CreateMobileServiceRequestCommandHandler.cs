@@ -23,8 +23,6 @@ namespace Aizen.Bff.Marine.Participant.Mobile.Application.ServiceRequest;
 public sealed class CreateMobileServiceRequestCommandHandler
     : AizenCommandHandler<CreateMobileServiceRequestCommand, MobileServiceRequestDetailDto>
 {
-    private const int OwnedPageIndex = 0;
-    private const int OwnedPageSize = 50;
 
     private readonly IParticipantProfileResolver _resolver;
     private readonly IServiceRequestRemoteCall _sr;
@@ -99,18 +97,7 @@ public sealed class CreateMobileServiceRequestCommandHandler
         if (created is null || string.IsNullOrWhiteSpace(created.RequestCode))
             throw new AizenBusinessException("Service request could not be created.");
 
-        // Recover the committed id by the just-created request's unique RequestCode (create response Id is 0 pre-commit).
         var serviceRequestId = created.Id;
-        if (serviceRequestId <= 0)
-        {
-            var mine = await _sr.GetMy(new Aizen.Modules.ServiceRequest.Abstraction.Request.Filter.ServiceRequestListFilterRequest
-            {
-                PageIndex = OwnedPageIndex,
-                PageSize = OwnedPageSize,
-            });
-            serviceRequestId = mine?.Body?.Items?
-                .FirstOrDefault(x => x.RequestCode == created.RequestCode)?.Id ?? 0;
-        }
         if (serviceRequestId <= 0)
             throw new AizenBusinessException("Service request could not be created.");
 
