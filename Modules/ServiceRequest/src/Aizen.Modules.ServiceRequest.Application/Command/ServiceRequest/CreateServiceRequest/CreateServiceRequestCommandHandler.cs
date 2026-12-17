@@ -113,13 +113,13 @@ public sealed class CreateServiceRequestCommandHandler : AizenCommandHandler<Cre
             "Created", currentUserId, ServiceRequestActorType.Owner);
         entity.AddStatusHistory(history);
 
+        // Materialize the database-generated key before publishing or mapping the response.
+        // The existing command transaction still owns commit and rollback, including escrow.
+        await _db.SaveChangesAsync(cancellationToken);
+
         // ── CargoDry supply v2: charge escrow at creation, then publish to the provider pool with an accept deadline. ──
         if (isCargoSupply)
         {
-            // Flush so the SR id exists for the escrow idempotency key + context. All within the handler transaction,
-            // so a downstream failure (incl. the escrow call) rolls the SR back — no orphan order.
-            await _db.SaveChangesAsync(cancellationToken);
-
             var escrow = await _payment.CreateEscrowAsync(new CreateEscrowRemoteCallRequest
             {
                 IdempotencyKey                   = $"SR-{entity.Id}-CARGODRY-SUPPLY",
