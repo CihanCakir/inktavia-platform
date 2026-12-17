@@ -44,7 +44,7 @@ public sealed class EmailNotificationDispatcher : INotificationDispatcher
     /// </summary>
     private string ApplyEmailDeepLink(NotificationEntity notification)
     {
-        var body = notification.Body;
+        var body = notification.DeliveryBody();
         var link = notification.DeepLink;
         if (string.IsNullOrWhiteSpace(link)) return body;
 
@@ -144,7 +144,7 @@ public sealed class EmailNotificationDispatcher : INotificationDispatcher
         {
             var htmlBody = ApplyEmailDeepLink(notification);
             var providerRef = await _emailSender.SendAsync(
-                recipientEmail, notification.Title, htmlBody, ct);
+                recipientEmail, notification.DeliveryTitle(), htmlBody, ct);
             notification.MarkAsSent(providerRef);
             // FAZ15 (#34) — başarı ARTIK kalıcı: eskiden success dalı UpdateAsync çağırmıyordu, satır Pending kalıyordu.
             await _notificationRepository.UpdateAsync(notification, ct);
@@ -152,7 +152,7 @@ public sealed class EmailNotificationDispatcher : INotificationDispatcher
                 "Email notification dispatched: Id={Id} To={To}",
                 notification.Id, recipientEmail);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (notification.Status != Aizen.Modules.Notification.Abstraction.Enum.NotificationStatus.Sent)
         {
             _logger.LogError(ex, "Email dispatch failed for NotificationId={Id}", notification.Id);
             notification.MarkAsFailed();

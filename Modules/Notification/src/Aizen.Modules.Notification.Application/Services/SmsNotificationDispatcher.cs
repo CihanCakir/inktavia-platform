@@ -83,7 +83,7 @@ public sealed class SmsNotificationDispatcher : INotificationDispatcher
         try
         {
             // SMS metni gövdededir (renderer Sms kanalında Title=boş, Body=render edilmiş SMS metni).
-            var result = await _smsSender.SendAsync(e164, notification.Body, ct);
+            var result = await _smsSender.SendAsync(e164, notification.DeliveryBody(), ct);
             if (result.Success)
             {
                 notification.MarkAsSent(result.ProviderRef);

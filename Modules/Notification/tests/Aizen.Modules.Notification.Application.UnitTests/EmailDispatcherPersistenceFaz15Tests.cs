@@ -82,6 +82,19 @@ public sealed class EmailDispatcherPersistenceFaz15Tests
             metadataJson: "{\"recipientEmail\":\"test@inktavia.com\"}");
 
     [Fact]
+    public void Sensitive_payload_is_available_only_during_delivery()
+    {
+        var row = NewEmailNotification();
+        var original = row.Body;
+        row.PrepareSensitiveDelivery();
+        row.Body.Should().Be("[redacted]");
+        row.Title.Should().Be("[redacted]");
+        row.DeliveryBody().Should().Be(original);
+        row.ClearDeliveryContent();
+        row.DeliveryBody().Should().Be("[redacted]");
+    }
+
+    [Fact]
     public async Task Successful_send_persists_Sent_row_carrying_the_provider_ref()
     {
         var repo = new FakeRepo();

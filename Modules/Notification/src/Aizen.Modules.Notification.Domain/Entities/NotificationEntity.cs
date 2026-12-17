@@ -28,6 +28,22 @@ public sealed class NotificationEntity : AizenEntity
     public DateTimeOffset?     SentAt              { get; private set; }
     public DateTimeOffset?     ReadAt              { get; private set; }
 
+    private string? _transientBody;
+    private string? _transientTitle;
+
+    public void PrepareSensitiveDelivery()
+    {
+        _transientBody = Body;
+        _transientTitle = Title;
+        Body = "[redacted]";
+        Title = "[redacted]";
+        DeepLink = null;
+    }
+
+    public string DeliveryBody() => _transientBody ?? Body;
+    public string DeliveryTitle() => _transientTitle ?? Title;
+    public void ClearDeliveryContent() => (_transientBody, _transientTitle) = (null, null);
+
     private NotificationEntity() { }
 
     public static NotificationEntity Create(
