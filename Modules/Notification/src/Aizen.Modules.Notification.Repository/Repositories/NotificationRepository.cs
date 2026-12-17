@@ -86,7 +86,10 @@ public sealed class NotificationRepository : INotificationRepository
 
     public async Task UpdateAsync(NotificationEntity entity, CancellationToken ct)
     {
-        _db.Notifications.Update(entity);
+        // Dispatchers mutate the same instance tracked by AddAsync or the tracking query.
+        // Detached snapshots carry no reliable original values, so never overwrite the row.
+        if (_db.Entry(entity).State == EntityState.Detached)
+            throw new System.InvalidOperationException("Load a tracked notification before updating it.");
         await _db.SaveChangesAsync(ct);
     }
 
