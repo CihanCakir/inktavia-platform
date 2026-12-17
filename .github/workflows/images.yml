@@ -47,6 +47,7 @@ jobs:
     name: etkilenen bileşenler
     runs-on: ubuntu-latest
     outputs:
+      baseline: ${{ steps.changed.outputs.baseline }}
       matrix: ${{ steps.build-matrix.outputs.matrix }}
       count: ${{ steps.build-matrix.outputs.count }}
     steps:
@@ -64,14 +65,16 @@ jobs:
             git fetch --no-tags origin "${{ github.base_ref }}" >/dev/null 2>&1 || true
             git diff --name-only "$BASE...HEAD" > changed.txt
           else
-            BEFORE="${{ github.event.before }}"
-            # Yeni dal veya force-push'ta 'before' ya sıfırlardan oluşur ya da artık yoktur.
-            # Böyle bir durumda neyin değiştiğini bilemeyiz → temkinli davranıp hepsini derleriz.
-            if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
-               || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-              echo "BİLİNMİYOR" > changed.txt
+            # Multiple develop pushes may cancel an earlier build. Diff from the
+            # last promoted image set, not just the immediately preceding commit.
+            tag=$(sed -nE 's/^[[:space:]]*value:[[:space:]]+sha-([0-9a-f]{7})[[:space:]]*$/\1/p' gitops/apps/dev-appset.yaml | sort -u)
+            if [[ "$tag" =~ ^[0-9a-f]{7}$ ]] &&
+               base=$(git rev-parse --verify --quiet "${tag}^{commit}") &&
+               git merge-base --is-ancestor "$base" HEAD; then
+              git diff --name-only "$base" HEAD > changed.txt
+              echo "baseline=sha-$tag" >> "$GITHUB_OUTPUT"
             else
-              git diff --name-only "$BEFORE" "${{ github.sha }}" > changed.txt
+              echo "BİLİNMİYOR" > changed.txt
             fi
           fi
           echo "değişen dosyalar:"; sed 's/^/  /' changed.txt
@@ -175,9 +178,9 @@ jobs:
   # işaretçisi kullanıyor: `sha-<commit>`. Bu commit'te derlenmeyen bir bileşenin
   # o etiketi olmazsa Argo CD ImagePullBackOff verir.
   #
-  # Çözüm: değişmeyen bileşenlerin `develop` etiketini `sha-<commit>` olarak da
+  # Çözüm: değişmeyen bileşenlerin son dev dağıtımındaki etiketini `sha-<commit>` olarak da
   # işaretle. Bu registry tarafında MANIFEST KOPYASI — yeniden derleme yok, saniyeler.
-  # Sonuç: her commit 15 bileşen için eksiksiz ve tutarlı bir etiket seti üretir,
+  # Sonuç: her commit tüm bileşenler için eksiksiz ve tutarlı bir etiket seti üretir,
   # deploy ve geri alma atomik kalır.
   # ───────────────────────────────────────────────────────────────────────────
   complete-tags:
@@ -214,14 +217,16 @@ jobs:
 
           while read -r id; do
             [ -n "$id" ] || continue
-            SRC="${REGISTRY}/${id}:develop"
+            BASELINE="${{ needs.prepare.outputs.baseline }}"
+            [[ "$BASELINE" =~ ^sha-[0-9a-f]{7}$ ]] || exit 1
+            SRC="${REGISTRY}/${id}:$BASELINE"
             DST="${REGISTRY}/${id}:sha-${SHA7}"
             if ! docker buildx imagetools create -t "$DST" "$SRC"; then
               echo "::error::$id için '$SRC' bulunamadı. Etiket seti eksik kalır ve"
               echo "::error::Argo CD ImagePullBackOff verir. Tüm bileşenleri bir kez derleyin."
               exit 1
             fi
-            echo "  $id: develop → sha-${SHA7}"
+            echo "  $id: $BASELINE → sha-${SHA7}"
           done < unchanged.txt
 
       - name: Özet
@@ -260,6 +265,11 @@ jobs:
           SHA7="${{ needs.complete-tags.outputs.sha7 }}"
           F=gitops/apps/dev-appset.yaml
 
+          if [ "$(git rev-parse HEAD)" != "${{ github.sha }}" ]; then
+            echo "Develop advanced, skip obsolete promotion."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           CUR=$(grep -oP '(?<=value: )sha-[0-9a-f]{7}' "$F" || echo "yok")
           if [ "$CUR" = "sha-$SHA7" ]; then
             echo "dev zaten sha-$SHA7 — yapılacak bir şey yok"
