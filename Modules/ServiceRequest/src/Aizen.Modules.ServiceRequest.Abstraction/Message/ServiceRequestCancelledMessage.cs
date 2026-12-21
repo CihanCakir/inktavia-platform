@@ -9,6 +9,7 @@ public sealed class ServiceRequestCancelledMessage : AizenBaseMessage
     public string RequestCode { get; set; } = default!;
     public string? LocationCityCode { get; set; }
     public long CancelledByUserId { get; set; }
+    public DateTime? CancelledAtUtc { get; set; }
 
     /// <summary>
     /// N-E — the mapped Payment RefundReason (as its int value) for the structured cancel reason. The Payment

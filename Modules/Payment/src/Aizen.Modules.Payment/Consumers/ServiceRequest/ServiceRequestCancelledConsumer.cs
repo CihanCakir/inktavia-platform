@@ -4,6 +4,7 @@ using Aizen.Core.Messagebus.Abstraction.Senders;
 using Aizen.Modules.Payment.Abstraction;
 using Aizen.Modules.Payment.Abstraction.Enum;
 using Aizen.Modules.Payment.Abstraction.Message;
+using ServiceRequestCancelledMessage = Aizen.Modules.ServiceRequest.Abstraction.Message.ServiceRequestCancelledMessage;
 using Aizen.Modules.Payment.Abstraction.Model;
 using Aizen.Modules.Payment.Application.Services;
 using Aizen.Modules.Payment.Domain.Entities.RefundAllocation;
@@ -137,7 +138,9 @@ public sealed class ServiceRequestCancelledConsumer
             RefundAmount             = tx.GrossAmount,
             Currency                 = tx.CurrencyCode,
             Reason                   = mappedReason,
-            AdminNote        = $"SR {message.ServiceRequestId} cancelled on {message.CancelledAtUtc:u}. Auto-refund.",
+            AdminNote = message.CancelledAtUtc is { } cancelledAt
+                ? $"SR {message.ServiceRequestId} cancelled on {cancelledAt:u}. Auto-refund."
+                : $"SR {message.ServiceRequestId} cancelled. Auto-refund.",
         }, ct);
 
         if (!gatewayResult.Processed)
