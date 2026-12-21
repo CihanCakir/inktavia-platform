@@ -10,6 +10,7 @@ using Aizen.Modules.Payment.Abstraction.RemoteCall.Responses;
 using Aizen.Modules.Payment.Domain.Entities.Transaction;
 using Aizen.Modules.Payment.Domain.Interface.Repository;
 using Aizen.Modules.Payment.Jobs;
+using Aizen.Modules.ServiceRequest.Abstraction.Enum;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -77,10 +78,10 @@ public sealed class PaymentAutoReleaseEligibilityJobTests
     }
 
     private static ServiceRequestReleaseEligibilityRemoteCallItem Eligible(long srId, int status = 41) =>
-        new() { ServiceRequestId = srId, Exists = true, Status = status, IsReleaseEligible = true, HasOpenDispute = false };
+        new() { ServiceRequestId = srId, Exists = true, Status = (ServiceRequestStatus)status, IsReleaseEligible = true, HasOpenDispute = false };
 
     private static ServiceRequestReleaseEligibilityRemoteCallItem NotEligible(long srId, int status, bool hasOpenDispute = false) =>
-        new() { ServiceRequestId = srId, Exists = true, Status = status, IsReleaseEligible = false, HasOpenDispute = hasOpenDispute };
+        new() { ServiceRequestId = srId, Exists = true, Status = (ServiceRequestStatus)status, IsReleaseEligible = false, HasOpenDispute = hasOpenDispute };
 
     [Fact]
     public async Task Eligible_candidate_publishes_once_with_SR_confirmed_note()
@@ -178,5 +179,63 @@ public sealed class PaymentAutoReleaseEligibilityJobTests
 
         await h.RemoteCall.DidNotReceive().GetReleaseEligibilityAsync(
             Arg.Any<GetServiceRequestReleaseEligibilityRemoteCallRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Refit_reads_named_and_numeric_SR_status_and_missing_SR()
+    {
+        using var payload = new StringContent("""
+            {"items":[
+                {"serviceRequestId":1,"exists":true,"status":"Cancelled","isReleaseEligible":false,"hasOpenDispute":false},
+                {"serviceRequestId":2,"exists":true,"status":"Completed","isReleaseEligible":true,"hasOpenDispute":false},
+                {"serviceRequestId":3,"exists":true,"status":99,"isReleaseEligible":true,"hasOpenDispute":false},
+                {"serviceRequestId":4,"exists":false,"isReleaseEligible":false,"hasOpenDispute":false}
+            ]}
+            """);
+        var response = await Aizen.Core.RemoteCall.Extensions.BuilderExtensions.AizenRefitSettings
+            .ContentSerializer.FromHttpContentAsync<GetServiceRequestReleaseEligibilityRemoteCallResponse>(payload);
+        response!.Items.Select(row => row.Status).Should().Equal(
+            ServiceRequestStatus.Cancelled, ServiceRequestStatus.Completed, ServiceRequestStatus.Closed, null);
+        var h = new Harness();
+        h.SetCandidates(CapturedTx(1, 10), CapturedTx(2, 20), CapturedTx(3, 30), CapturedTx(4, 40));
+        h.SetEligibility(response.Items.ToArray());
+        await h.Job.ExecuteAsync(CancellationToken.None);
+        foreach (var id in new long[] { 2, 3 })
+            await h.Publisher.Received(1).PublishAsync(
+                Arg.Is<ServiceRequestCompletedMessage>(m => m.ServiceRequestId == id), Arg.Any<CancellationToken>());
+        await h.Publisher.Received(2).PublishAsync(Arg.Any<ServiceRequestCompletedMessage>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Conflicting_eligibility_fails_closed()
+    {
+        var h = new Harness();
+        h.SetCandidates(CapturedTx(1, 10), CapturedTx(2, 20), CapturedTx(3, 30));
+        h.SetEligibility(Eligible(1, 30),
+            new() { ServiceRequestId = 2, Exists = false, IsReleaseEligible = true, HasOpenDispute = false },
+            new() { ServiceRequestId = 3, Exists = true, IsReleaseEligible = true, HasOpenDispute = false });
+        await h.Job.ExecuteAsync(CancellationToken.None);
+        await h.Publisher.DidNotReceive().PublishAsync(Arg.Any<ServiceRequestCompletedMessage>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Duplicate_response_rows_do_not_trigger_release()
+    {
+        var h = new Harness();
+        h.SetCandidates(CapturedTx(1, 10));
+        h.SetEligibility(Eligible(1), Eligible(1));
+        await h.Job.ExecuteAsync(CancellationToken.None);
+        await h.Publisher.DidNotReceive().PublishAsync(Arg.Any<ServiceRequestCompletedMessage>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Missing_dispute_field_cannot_be_interpreted_as_clearance()
+    {
+        using var payload = new StringContent("""
+            {"items":[{"serviceRequestId":1,"exists":true,"status":"Closed","isReleaseEligible":true}]}
+            """);
+        await Assert.ThrowsAsync<System.Text.Json.JsonException>(() =>
+            Aizen.Core.RemoteCall.Extensions.BuilderExtensions.AizenRefitSettings
+                .ContentSerializer.FromHttpContentAsync<GetServiceRequestReleaseEligibilityRemoteCallResponse>(payload));
     }
 }
