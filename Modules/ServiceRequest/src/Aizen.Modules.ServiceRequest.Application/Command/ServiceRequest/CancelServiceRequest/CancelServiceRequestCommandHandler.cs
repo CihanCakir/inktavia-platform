@@ -70,6 +70,7 @@ public sealed class CancelServiceRequestCommandHandler : AizenCommandHandler<Can
             RequestCode = entity.RequestCode,
             LocationCityCode = entity.LocationCityCode,
             CancelledByUserId = currentUserId,
+            CancelledAtUtc = entity.CancelledAt,
             RefundReasonCode = (int)refundReason,
             CancellationReason = request.Request.Reason,
             // Wave 4A — enrichment for the CARGODRY_SUPPLY cancel notification (owner + assigned provider + admin feed).

@@ -9,6 +9,7 @@
     <ProjectReference Include="../../../../Core/UnitOfWork/src/Aizen.Core.UnitOfWork/Aizen.Core.UnitOfWork.csproj" />
     <ProjectReference Include="../Aizen.Modules.Payment.Application/Aizen.Modules.Payment.Application.csproj" />
     <ProjectReference Include="../Aizen.Modules.Payment.Repository/Aizen.Modules.Payment.Repository.csproj" />
+    <ProjectReference Include="../../../ServiceRequest/src/Aizen.Modules.ServiceRequest.Abstraction/Aizen.Modules.ServiceRequest.Abstraction.csproj" />
     <!-- CargoDry.Abstraction — required for CargoDryKitRenewalPaymentConsumer (inbound message type) -->
     <ProjectReference Include="../../../../Modules/CargoDry/src/Aizen.Modules.CargoDry.Abstraction/Aizen.Modules.CargoDry.Abstraction.csproj" />
   </ItemGroup>
