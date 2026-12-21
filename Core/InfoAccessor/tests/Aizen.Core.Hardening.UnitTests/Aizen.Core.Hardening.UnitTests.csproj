@@ -25,6 +25,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../Realtime/src/Aizen.Core.Realtime/Aizen.Core.Realtime.csproj" />
     <ProjectReference Include="..\..\src\Aizen.Core.InfoAccessor\Aizen.Core.InfoAccessor.csproj" />
     <ProjectReference Include="..\..\..\Starter\src\Aizen.Core.Starter.Bff\Aizen.Core.Starter.Bff.csproj" />
     <ProjectReference Include="..\..\..\Api\src\Aizen.Core.Api\Aizen.Core.Api.csproj" />
