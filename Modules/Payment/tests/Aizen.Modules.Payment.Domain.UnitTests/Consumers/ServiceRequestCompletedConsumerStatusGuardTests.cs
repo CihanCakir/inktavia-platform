@@ -67,6 +67,13 @@ public sealed class ServiceRequestCompletedConsumerStatusGuardTests
         return tx;
     }
 
+    private static PaymentTransactionEntity Released()
+    {
+        var tx = Captured();
+        tx.Release();
+        return tx;
+    }
+
     private static PaymentTransactionEntity Disputed()
     {
         var tx = Captured();
@@ -172,6 +179,7 @@ public sealed class ServiceRequestCompletedConsumerStatusGuardTests
 
     public static IEnumerable<object[]> NonReleasableFixtures()
     {
+        yield return new object[] { (Func<PaymentTransactionEntity>)Released };
         yield return new object[] { (Func<PaymentTransactionEntity>)Disputed };
         yield return new object[] { (Func<PaymentTransactionEntity>)Refunded };
         yield return new object[] { (Func<PaymentTransactionEntity>)PartiallyRefunded };

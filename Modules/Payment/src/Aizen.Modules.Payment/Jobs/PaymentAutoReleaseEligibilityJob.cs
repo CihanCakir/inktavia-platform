@@ -7,6 +7,7 @@ using Aizen.Modules.Payment.Abstraction.RemoteCall;
 using Aizen.Modules.Payment.Abstraction.RemoteCall.Requests;
 using Aizen.Modules.Payment.Abstraction.RemoteCall.Responses;
 using Aizen.Modules.Payment.Domain.Interface.Repository;
+using Aizen.Modules.ServiceRequest.Abstraction.Enum;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -102,7 +103,7 @@ public sealed class PaymentAutoReleaseEligibilityJob : AizenRecurringJob
 
         foreach (var tx in stuckTransactions)
         {
-            if (!eligibilityBySrId.TryGetValue(tx.ContextId, out var eligibility))
+            if (!eligibilityBySrId.TryGetValue(tx.ContextId, out var eligibility) || !eligibility.Exists)
             {
                 Count(skipCountsByStatus, "NotFound");
                 continue;
@@ -117,7 +118,8 @@ public sealed class PaymentAutoReleaseEligibilityJob : AizenRecurringJob
                 continue;
             }
 
-            if (!eligibility.IsReleaseEligible)
+            if (!eligibility.IsReleaseEligible ||
+                eligibility.Status is not (ServiceRequestStatus.Completed or ServiceRequestStatus.Closed))
             {
                 Count(skipCountsByStatus, $"Status={eligibility.Status}");
                 continue;
@@ -125,7 +127,7 @@ public sealed class PaymentAutoReleaseEligibilityJob : AizenRecurringJob
 
             var autoReleaseNote =
                 $"Auto-released by PaymentAutoReleaseEligibilityJob after {autoReleaseHours}h; " +
-                $"ServiceRequest status {eligibility.Status} confirmed.";
+                $"ServiceRequest status {(int)eligibility.Status.Value} confirmed.";
 
             try
             {
