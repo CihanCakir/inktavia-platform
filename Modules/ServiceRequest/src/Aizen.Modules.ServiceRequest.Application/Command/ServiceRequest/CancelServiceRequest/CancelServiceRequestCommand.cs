@@ -9,6 +9,9 @@ public sealed class CancelServiceRequestCommand : AizenCommand<CancelServiceRequ
 {
     public long ServiceRequestId { get; }
     public CancelServiceRequestRequest Request { get; }
+    // Set by the owner endpoint, never bound from the incoming JSON body.
+    public bool RequireOwner { get; init; }
+
     public CancelServiceRequestCommand(long serviceRequestId, CancelServiceRequestRequest request)
     {
         ServiceRequestId = serviceRequestId; Request = request;

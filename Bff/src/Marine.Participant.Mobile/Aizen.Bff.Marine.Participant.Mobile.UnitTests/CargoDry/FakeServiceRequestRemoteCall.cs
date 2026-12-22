@@ -42,9 +42,28 @@ internal sealed class FakeServiceRequestRemoteCall : IServiceRequestRemoteCall
     public Task<AizenApiResponse<CreateServiceRequestResponse>> Create(CreateServiceRequestRequest request) => throw new NotImplementedException();
     public Task<AizenApiResponse<UpdateServiceRequestResponse>> Publish(long serviceRequestId) => throw new NotImplementedException();
     public Task<AizenApiResponse<GetServiceRequestListResponse>> GetMy(ServiceRequestListFilterRequest filter) => throw new NotImplementedException();
-    public Task<AizenApiResponse<GetServiceRequestDetailResponse>> GetDetail(long serviceRequestId) => throw new NotImplementedException();
+    public List<string> Calls { get; } = new();
+    public bool RejectCancel { get; set; }
+    public long OwnerId { get; set; } = 7;
+    public Task<AizenApiResponse<GetServiceRequestDetailResponse>> GetDetail(long serviceRequestId)
+    {
+        Calls.Add("detail");
+        return Task.FromResult(new AizenApiResponse<GetServiceRequestDetailResponse>(AizenResponseHeader.Success(),
+            new GetServiceRequestDetailResponse(new Aizen.Modules.ServiceRequest.Abstraction.Dto.ServiceRequestDetailDto
+            {
+                Request = new() { Id = serviceRequestId, OwnerUserId = OwnerId, Status = ServiceRequestStatus.Cancelled }
+            })));
+    }
     public Task<AizenApiResponse<UpdateServiceRequestResponse>> Update(long serviceRequestId, UpdateServiceRequestRequest request) => throw new NotImplementedException();
-    public Task<AizenApiResponse<CancelServiceRequestResponse>> Cancel(long serviceRequestId, CancelServiceRequestRequest request) => throw new NotImplementedException();
+    public Task<AizenApiResponse<CancelServiceRequestResponse>> Cancel(long serviceRequestId, CancelServiceRequestRequest request)
+    {
+        Calls.Add("cancel");
+        if (RejectCancel)
+            return Task.FromResult(new AizenApiResponse<CancelServiceRequestResponse>
+                { Header = new AizenResponseHeader { IsSuccess = false } });
+        return Task.FromResult(new AizenApiResponse<CancelServiceRequestResponse>(AizenResponseHeader.Success(),
+            new CancelServiceRequestResponse(serviceRequestId)));
+    }
     public Task<AizenApiResponse<AddServiceRequestAttachmentResponse>> AddAttachment(long serviceRequestId, AddServiceRequestAttachmentRequest request) => throw new NotImplementedException();
     public Task<AizenApiResponse<GetServiceRequestOffersForOwnerResponse>> GetOwnerOffers(long serviceRequestId) => throw new NotImplementedException();
     public Task<AizenApiResponse<GetServiceRequestOfferForOwnerResponse>> GetOwnerOffer(long serviceRequestId, long offerId) => throw new NotImplementedException();

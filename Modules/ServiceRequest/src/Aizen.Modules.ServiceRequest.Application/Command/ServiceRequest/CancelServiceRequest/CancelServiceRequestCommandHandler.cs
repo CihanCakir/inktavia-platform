@@ -27,10 +27,17 @@ public sealed class CancelServiceRequestCommandHandler : AizenCommandHandler<Can
 
     public override async Task<CancelServiceRequestResponse?> Handle(CancelServiceRequestCommand request, CancellationToken cancellationToken)
     {
-        var entity = await _repository.GetByIdAsync(request.ServiceRequestId, cancellationToken)
-            ?? throw new InvalidOperationException($"ServiceRequest {request.ServiceRequestId} not found.");
-
+        var entity = await _repository.GetByIdAsync(request.ServiceRequestId, cancellationToken);
         var currentUserId = _info.UserInfoAccessor.UserInfo.UserId;
+
+        // A mobile cancellation checks the same tracked row it is about to modify.
+        // Do this before accessing order state or emitting any events.
+        if (request.RequireOwner && (currentUserId <= 0 || entity is null || entity.OwnerUserId != currentUserId))
+            throw new Aizen.Core.Infrastructure.Exception.AizenBusinessException("Service request not found.");
+
+        if (entity is null)
+            throw new InvalidOperationException($"ServiceRequest {request.ServiceRequestId} not found.");
+
         var previousStatus = entity.Status;
 
         // CargoDry supply v2 — cancellation rule: an order is owner-cancellable (full refund of the platform-collected

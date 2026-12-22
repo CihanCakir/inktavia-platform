@@ -163,6 +163,15 @@ public sealed class ServiceRequestController : AizenWebApiController
         return SetResponse(result);
     }
 
+    [HttpPatch("my/{serviceRequestId:long}/cancel")]
+    [ProducesResponseType(typeof(CancelServiceRequestResponse), StatusCodes.Status200OK)]
+    public async Task<AizenApiResponse<CancelServiceRequestResponse?>> CancelMine(
+        [FromRoute] long serviceRequestId, [FromBody] CancelServiceRequestRequest req, CancellationToken ct = default)
+    {
+        var command = new CancelServiceRequestCommand(serviceRequestId, req) { RequireOwner = true };
+        return SetResponse(await _cqrs.ProcessAsync<CancelServiceRequestResponse>(command, ct));
+    }
+
     [HttpPatch("{serviceRequestId:long}/cancel")]
     [ProducesResponseType(typeof(CancelServiceRequestResponse), StatusCodes.Status200OK)]
     public async Task<AizenApiResponse<CancelServiceRequestResponse?>> Cancel(

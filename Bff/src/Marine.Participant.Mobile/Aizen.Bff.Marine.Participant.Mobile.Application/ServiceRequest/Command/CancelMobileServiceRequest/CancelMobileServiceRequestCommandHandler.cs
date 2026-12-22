@@ -43,18 +43,22 @@ public sealed class CancelMobileServiceRequestCommandHandler
         if (resolvedProfileId is not > 0)
             throw new AizenBusinessException("No participant profile is linked to this account yet.");
 
-        await MobileServiceRequestMapper.EnsureOwnedAsync(
-            _sr, request.ServiceRequestId, _holder.UserId ?? 0, cancellationToken);
+        var ownerId = _holder.UserId ?? 0;
+        if (ownerId <= 0)
+            throw new AizenBusinessException("Service request not found.");
 
-        await _sr.Cancel(request.ServiceRequestId, new CancelServiceRequestRequest
+        cancellationToken.ThrowIfCancellationRequested();
+        var response = await _sr.Cancel(request.ServiceRequestId, new CancelServiceRequestRequest
         {
             ReasonCode = MobileServiceRequestMapper.ParseCancelReason(request.Request?.ReasonCode),
             Reason = string.IsNullOrWhiteSpace(request.Request?.Note) ? null : request.Request!.Note!.Trim(),
         });
 
-        var detailResp = await _sr.GetDetail(request.ServiceRequestId);
-        var detail = detailResp?.Body?.Detail
-            ?? throw new AizenBusinessException("Service request not found.");
+        if (response?.Header?.IsSuccess != true || response.Body?.ServiceRequestId != request.ServiceRequestId)
+            throw new AizenBusinessException("Service request not found.");
+
+        var detail = await MobileServiceRequestMapper.EnsureOwnedAsync(
+            _sr, request.ServiceRequestId, ownerId, cancellationToken);
 
         return await MobileServiceRequestMapper.MapDetailWithAttachmentUrlsAsync(detail, _fileStorage, _logger, cancellationToken);
     }

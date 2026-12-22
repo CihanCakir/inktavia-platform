@@ -563,7 +563,7 @@ internal static class MobileServiceRequestMapper
         o.Items.Select(i => i.SettlementCurrencyCode).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c)) ?? "TRY";
 
     // ── ownership gate ───────────────────────────────────────────────────────────────────────────────
-    // The module owner endpoints (detail/update/cancel/attachment) do NOT check that the request belongs to
+    // The module owner endpoints (detail/update/attachment) do NOT check that the request belongs to
     // the caller — they fetch by id and act. So the BFF MUST gate every by-id owner action against the resolved
     // owner id (from the asserted identity), or a caller could read/modify another owner's request. A mismatch
     // (or unknown id) is surfaced as a clean not-found, never leaking that the request exists.
