@@ -12,15 +12,8 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
 using System.Threading.RateLimiting;
 
-var builder = AizenApplicationBuilder.CreateBuilder(new AizenAppInfo
-{
-    Name = "MarineMobileBff",
-    Type = AppType.Bff,
-    // BE-MO9b — the mobile BFF now hosts the realtime edge (owner notification bell). Without AppType.Worker in
-    // TypeInclude, AddAizenMessagebus sets AddConsumer=false and the single realtime consumer never runs — the
-    // NotificationSentMessage would be published to RabbitMQ but nobody in this process would bridge it to the hub.
-    TypeInclude = { AppType.Worker }
-}, args);
+var builder = AizenApplicationBuilder.CreateBuilder(
+    MobileHostProfile.Create(Environment.GetEnvironmentVariable("MARINE_MOBILE_QA_HTTP_ONLY")), args);
 
 // Application services (Keycloak options, service token, participant context/identity holder, outgoing auth
 // handler, Foundation Refit remote calls) + inbound Keycloak authentication + participant policies.

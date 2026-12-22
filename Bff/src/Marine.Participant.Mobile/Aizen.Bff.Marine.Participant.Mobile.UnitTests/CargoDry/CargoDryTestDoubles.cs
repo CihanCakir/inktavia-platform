@@ -24,6 +24,7 @@ internal sealed class FakeParticipantProfileResolver : IParticipantProfileResolv
 {
     private readonly long? _profileId;
     public FakeParticipantProfileResolver(long? profileId) => _profileId = profileId;
+    public Task<long?> ResolveIdAsync(CancellationToken cancellationToken = default) => Task.FromResult(_profileId);
 
     public Task<ParticipantProfileResolution> ResolveAsync(CancellationToken cancellationToken = default)
         => Task.FromResult(new ParticipantProfileResolution(_profileId, null, "test"));

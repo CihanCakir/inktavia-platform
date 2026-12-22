@@ -57,8 +57,8 @@ public sealed class CreateMobileVesselCommandHandler
             throw new AizenBusinessException("Vessel type is required.");
 
         // Resolve → sets the identity holder so the create (and the owner-gated spec/engine writes) assert as this participant.
-        var resolution = await _resolver.ResolveAsync(cancellationToken);
-        if (resolution.ProfileId is not > 0)
+        var resolvedProfileId = await _resolver.ResolveIdAsync(cancellationToken);
+        if (resolvedProfileId is not > 0)
             throw new AizenBusinessException("No participant profile is linked to this account yet.");
 
         // 1) Create the core (required). OwnerUserId is ignored module-side — the asserted caller becomes PrimaryOwner.

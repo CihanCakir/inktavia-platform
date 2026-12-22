@@ -33,8 +33,11 @@ public sealed class RecipientLocaleResolverTests
             _throw = @throw;
         }
 
+        public int Calls { get; private set; }
+
         public Task<AizenApiResponse<ProfilePreferredLanguageResult>> GetProfilePreferredLanguage(long profileId)
         {
+            Calls++;
             if (_throw) throw new InvalidOperationException("identity down");
             return Task.FromResult(new AizenApiResponse<ProfilePreferredLanguageResult>
             {
@@ -140,5 +143,42 @@ public sealed class RecipientLocaleResolverTests
         var sut = Build(preferred: "en", requestLanguage: "en", identityThrows: true);
 
         (await sut.ResolveAsync(0)).Should().Be("en");
+    }
+
+    [Fact]
+    public async Task Consecutive_channels_reuse_only_the_same_recipients_valid_language()
+    {
+        var identity = new FakeIdentity("en");
+        var sut = new RecipientLocaleResolver(identity, new FakeClientInfo("tr"),
+            Options.Create(new NotificationOptions()), NullLogger<RecipientLocaleResolver>.Instance);
+        (await sut.ResolveAsync(1)).Should().Be("en");
+        (await sut.ResolveAsync(1)).Should().Be("en");
+        identity.Calls.Should().Be(1);
+        await sut.ResolveAsync(2);
+        identity.Calls.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Identity_failure_does_not_pin_the_fallback_locale()
+    {
+        var identity = new FakeIdentity(null, true);
+        var sut = new RecipientLocaleResolver(identity, new FakeClientInfo("tr"),
+            Options.Create(new NotificationOptions()), NullLogger<RecipientLocaleResolver>.Instance);
+        await sut.ResolveAsync(1);
+        await sut.ResolveAsync(1);
+        identity.Calls.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Unset_preference_is_reused_but_the_current_request_language_is_not_cached()
+    {
+        var identity = new FakeIdentity(null);
+        var client = new FakeClientInfo("tr");
+        var sut = new RecipientLocaleResolver(identity, client, Options.Create(new NotificationOptions()),
+            NullLogger<RecipientLocaleResolver>.Instance);
+        (await sut.ResolveAsync(1)).Should().Be("tr");
+        client.ClientInfo.Language = "en";
+        (await sut.ResolveAsync(1)).Should().Be("en");
+        identity.Calls.Should().Be(1);
     }
 }

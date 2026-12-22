@@ -22,6 +22,8 @@ internal sealed class ParticipantKeycloakServiceTokenProvider : IParticipantKeyc
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IMemoryCache _cache;
+    // Singleton service credential, never the participant's bearer token.
+    private readonly SemaphoreSlim _refresh = new(1, 1);
     private readonly MarineMobileKeycloakOptions _options;
 
     public ParticipantKeycloakServiceTokenProvider(
@@ -39,7 +41,23 @@ internal sealed class ParticipantKeycloakServiceTokenProvider : IParticipantKeyc
         if (_cache.TryGetValue(CacheKey, out string? cached) && !string.IsNullOrEmpty(cached))
             return cached!;
 
-        var client = _httpClientFactory.CreateClient("MarineMobileKeycloak");
+        await _refresh.WaitAsync(cancellationToken);
+        try
+        {
+            if (_cache.TryGetValue(CacheKey, out cached) && !string.IsNullOrEmpty(cached))
+                return cached;
+
+            return await RefreshAsync(cancellationToken);
+        }
+        finally
+        {
+            _refresh.Release();
+        }
+    }
+
+    private async Task<string> RefreshAsync(CancellationToken cancellationToken)
+    {
+        using var client = _httpClientFactory.CreateClient("MarineMobileKeycloak");
 
         using var content = new FormUrlEncodedContent(new Dictionary<string, string>
         {
@@ -48,14 +66,17 @@ internal sealed class ParticipantKeycloakServiceTokenProvider : IParticipantKeyc
             ["client_secret"] = _options.AdminClientSecret
         });
 
-        var response = await client.PostAsync(_options.TokenEndpoint, content, cancellationToken);
+        using var response = await client.PostAsync(_options.TokenEndpoint, content, cancellationToken);
         response.EnsureSuccessStatusCode();
 
         var token = await response.Content.ReadFromJsonAsync<KeycloakTokenResponse>(cancellationToken: cancellationToken)
             ?? throw new InvalidOperationException("Keycloak returned an empty token response.");
 
-        var ttl = TimeSpan.FromSeconds(Math.Max(token.ExpiresIn - 60, 10));
-        _cache.Set(CacheKey, token.AccessToken, ttl);
+        if (string.IsNullOrWhiteSpace(token.AccessToken) || token.ExpiresIn <= 0)
+            throw new InvalidOperationException("Invalid Keycloak service token response.");
+
+        if (token.ExpiresIn > 60)
+            _cache.Set(CacheKey, token.AccessToken, TimeSpan.FromSeconds(token.ExpiresIn - 60));
 
         return token.AccessToken;
     }

@@ -1,3 +1,4 @@
+using Aizen.Modules.Identity.Abstraction.Dto.Participant;
 using Aizen.Modules.Identity.Abstraction;
 using Aizen.Modules.Identity.Domain.Entities;
 
@@ -42,6 +43,9 @@ namespace Aizen.Modules.Identity.Domain.Interface
         /// Yeni bir kullanıcı profili oluşturur.
         /// </summary>
         Task AddProfileAsync(UserProfileEntity profile);
+
+        Task<ParticipantProfileIdDto?> FindParticipantIdsAsync(
+            string keycloakSubjectId, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Bir kullanıcı profilini günceller.

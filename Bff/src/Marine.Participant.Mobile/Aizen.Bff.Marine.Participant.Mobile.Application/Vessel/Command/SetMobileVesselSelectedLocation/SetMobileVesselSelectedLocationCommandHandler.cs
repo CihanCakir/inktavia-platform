@@ -39,8 +39,8 @@ public sealed class SetMobileVesselSelectedLocationCommandHandler
         if (payload.Lng is < -180 or > 180)
             throw new AizenBusinessException("'lng' must be between -180 and 180.");
 
-        var resolution = await _resolver.ResolveAsync(cancellationToken);
-        if (resolution.ProfileId is not > 0)
+        var resolvedProfileId = await _resolver.ResolveIdAsync(cancellationToken);
+        if (resolvedProfileId is not > 0)
             throw new AizenBusinessException("No participant profile is linked to this account yet.");
 
         var ownedResp = await _vessel.GetUserVessels(OwnedPageIndex, OwnedPageSize);

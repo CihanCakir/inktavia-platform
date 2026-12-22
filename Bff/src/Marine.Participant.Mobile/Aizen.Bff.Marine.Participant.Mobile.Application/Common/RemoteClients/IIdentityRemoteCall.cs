@@ -1,3 +1,4 @@
+using Aizen.Modules.Identity.Abstraction.Dto.Participant;
 using Aizen.Core.Infrastructure.Api;
 using Aizen.Core.RemoteCall.Abstraction;
 using Aizen.Modules.Identity.Abstraction.Dto;
@@ -130,6 +131,9 @@ public interface IIdentityRemoteCall : IAizenRemoteCall
     [AizenRemoteCallPost("/api/v1/identity/participant/provision-from-keycloak")]
     Task<AizenApiResponse<Aizen.Modules.Identity.Abstraction.Dto.Participant.ProvisionParticipantFromKeycloakResult>> ProvisionParticipantFromKeycloak(
         [AizenRemoteCallBody] MobileParticipantProvisionRequest request);
+
+    [AizenRemoteCallGet("/api/v1/identity/participant/profiles/by-subject/{keycloakSubject}/ids")]
+    Task<AizenApiResponse<ParticipantProfileIdDto>> FindParticipantIds(string keycloakSubject);
 
     // Resolve the Participant profile linked to a Keycloak subject (404/null when unlinked).
     [AizenRemoteCallGet("/api/v1/identity/participant/profiles/by-subject/{keycloakSubject}")]
