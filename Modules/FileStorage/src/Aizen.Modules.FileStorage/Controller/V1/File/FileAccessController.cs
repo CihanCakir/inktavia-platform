@@ -27,13 +27,15 @@ public sealed class FileAccessController : AizenWebApiController
 
     [HttpPost("read-url")]
     [ProducesResponseType(typeof(FileAccessUrlDto), StatusCodes.Status200OK)]
-    public async Task<AizenApiResponse<FileAccessUrlDto?>> CreateReadUrl(
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AizenApiResponse<FileAccessUrlDto>>> CreateReadUrl(
         [FromRoute] Guid fileId,
         [FromBody] CreateReadUrlRequest req,
         CancellationToken ct = default)
     {
         var result = await _cqrs.ProcessAsync<FileAccessUrlDto>(
             new CreateReadUrlCommand { FileId = fileId, Request = req }, ct);
+        if (result is null) return NotFound();
         return SetResponse(result);
     }
 

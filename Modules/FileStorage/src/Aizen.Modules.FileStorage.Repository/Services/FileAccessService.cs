@@ -17,10 +17,10 @@ public sealed class FileAccessService : IFileAccessService
         _storageProvider = storageProvider;
     }
 
-    public async Task<FileAccessUrlDto> CreateReadUrlAsync(long fileId, TimeSpan expiresIn, long? requestedByUserId, CancellationToken cancellationToken = default)
+    public async Task<FileAccessUrlDto?> CreateReadUrlAsync(long fileId, TimeSpan expiresIn, long? requestedByUserId, CancellationToken cancellationToken = default)
     {
-        var file = await _fileRepository.GetByIdAsync(fileId, cancellationToken)
-            ?? throw new KeyNotFoundException($"File with id '{fileId}' not found.");
+        var file = await _fileRepository.GetByIdAsync(fileId, cancellationToken);
+        if (file is null) return null;
 
         // A file is readable once its bytes are in the bucket. We keep `Uploaded` readable so providers
         // can view documents they just uploaded before the async virus scan completes. Once the scan

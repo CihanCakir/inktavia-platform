@@ -22,8 +22,8 @@ public sealed class CreateReadUrlCommandHandler : AizenCommandHandler<CreateRead
 
     public override async Task<FileAccessUrlDto?> Handle(CreateReadUrlCommand command, CancellationToken cancellationToken)
     {
-        var file = await _fileRepository.GetByGuidAsync(command.FileId, cancellationToken)
-            ?? throw new KeyNotFoundException($"File not found: {command.FileId}");
+        var file = await _fileRepository.GetByGuidAsync(command.FileId, cancellationToken);
+        if (file is null) return null;
 
         var userId = _info.UserInfoAccessor.UserInfo.UserId;
         var expiresIn = command.Request?.ExpiresIn ?? TimeSpan.FromMinutes(15);
