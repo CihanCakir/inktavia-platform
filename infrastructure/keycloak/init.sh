@@ -807,6 +807,9 @@ _creator_audience "marine-mobile-bff" "marine-intelligence-api"
 _creator_audience "provider-portal-bff" "marine-intelligence-api"
 # <<< creator:audience:provider-portal-bff:marine-intelligence-api
 
+# Marine Web needs only the resource audience, not the admin role.
+_creator_audience "marine-web-bff" "marine-intelligence-api"
+
 # >>> creator:client:trust-api
 _creator_resource_client "trust-api" "Trust API" "trust"
 # <<< creator:client:trust-api

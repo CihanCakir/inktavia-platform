@@ -2463,6 +2463,18 @@
       "nodeReRegistrationTimeout": -1,
       "protocolMappers": [
         {
+          "id": "8d9354cf-5fb5-4d46-949f-5037f50c676e",
+          "name": "audience-marine-intelligence-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "marine-intelligence-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
           "id": "b27a4a59-1360-47c7-893b-4c53b83c31b5",
           "name": "audience-reference-data-api",
           "protocol": "openid-connect",
