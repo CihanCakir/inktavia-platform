@@ -1,6 +1,7 @@
 using Aizen.Core.Cache.Abstraction;
 using Aizen.Core.Security;
 using Aizen.Modules.Vessel.Domain.Interface.Service;
+using Microsoft.Extensions.Logging;
 
 namespace Aizen.Modules.Vessel.Repository.Service;
 
@@ -27,8 +28,13 @@ public sealed class VesselCacheInvalidationService : IVesselCacheInvalidationSer
     private const int DefaultAccessUrlExpiresInMinutes = 15;
 
     private readonly IAizenDistributedCache _cache;
+    private readonly ILogger<VesselCacheInvalidationService>? _logger;
 
-    public VesselCacheInvalidationService(IAizenDistributedCache cache) => _cache = cache;
+    public VesselCacheInvalidationService(IAizenDistributedCache cache, ILogger<VesselCacheInvalidationService>? logger = null)
+    {
+        _cache = cache;
+        _logger = logger;
+    }
 
     public async Task InvalidateVesselAsync(long vesselId, CancellationToken ct = default)
     {
@@ -43,11 +49,25 @@ public sealed class VesselCacheInvalidationService : IVesselCacheInvalidationSer
 
     public async Task InvalidateUserVesselListAsync(long userId, CancellationToken ct = default)
     {
-        await _cache.RemoveReadCacheEntry(AizenQueryCacheKey.For(
+        ct.ThrowIfCancellationRequested();
+        var key = AizenQueryCacheKey.For(
             "GetUserVesselsQueryHandler",
             ("UserId", userId),
             ("PageIndex", DefaultPageIndex),
-            ("PageSize", DefaultPageSize)));
+            ("PageSize", DefaultPageSize));
+
+        try
+        {
+            await _cache.RemoveReadCacheEntry(key, ct);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // Redis can cancel independently of the request. Only the DEL is safe to replay.
+            // A missing key on retry is fine. Let a second failure reach the transaction.
+            _logger?.LogWarning("Vessel list cache eviction cancelled internally. Retrying once.");
+            ct.ThrowIfCancellationRequested();
+            await _cache.RemoveReadCacheEntry(key, ct);
+        }
     }
 
     public async Task InvalidateOwnersAsync(long vesselId, CancellationToken ct = default)
