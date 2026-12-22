@@ -7,5 +7,8 @@ namespace Aizen.Modules.ServiceRequest.Application.Command.ServiceRequest;
 public sealed class PublishServiceRequestCommand : AizenCommand<UpdateServiceRequestResponse>
 {
     public long ServiceRequestId { get; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public WriteTiming? Timing { get; init; }
+
     public PublishServiceRequestCommand(long serviceRequestId) => ServiceRequestId = serviceRequestId;
 }

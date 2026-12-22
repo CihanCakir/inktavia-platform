@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Aizen.Bff.Marine.Participant.Mobile.Application.Common.RemoteClients;
 using Aizen.Bff.Marine.Participant.Mobile.Application.Common.Services;
 using Aizen.Bff.Marine.Participant.Mobile.Application.Contracts.ServiceRequest;
@@ -13,10 +14,7 @@ namespace Aizen.Bff.Marine.Participant.Mobile.Application.ServiceRequest;
 ///   1) POST /service-requests — REQUIRED. Creates the Draft with the asserted caller as OwnerUserId.
 ///   2) attach any already-uploaded files (best-effort).
 ///   3) PATCH /publish (best-effort) when the wizard submitted (Draft → Open).
-/// Step 1 is authoritative. The module builds its create response from the entity BEFORE the unit-of-work commits,
-/// so the returned Id is 0 — the row IS committed by the time this returns, so the real Id is recovered
-/// deterministically by the just-created request's unique RequestCode from the owner's list (an owner has a small
-/// set, and the list is uncached, so the fresh row is present). Steps 2–3 are best-effort — a failure is logged,
+/// The create response includes the persisted Id. Steps 2–3 are best-effort,
 /// and the returned detail reflects exactly what persisted, so the client never sees a success that hides a
 /// dropped attachment or an unpublished request.
 /// </summary>
@@ -60,6 +58,7 @@ public sealed class CreateMobileServiceRequestCommandHandler
             throw new AizenBusinessException("A title is required.");
 
         // Resolve → sets the identity holder so the create asserts as this participant (OwnerUserId = caller).
+        long start = Stopwatch.GetTimestamp();
         var resolvedProfileId = await _resolver.ResolveIdAsync(cancellationToken);
         if (resolvedProfileId is not > 0)
             throw new AizenBusinessException("No participant profile is linked to this account yet.");
@@ -70,10 +69,12 @@ public sealed class CreateMobileServiceRequestCommandHandler
         // vessel's selected location references a marina, default LocationCityCode from that marina's cityCode
         // (Task 7) so the city:{code} SignalR fan-out + provider city matching work from vessel location with zero
         // extra input. Owner's own vessel, so no leak. Best-effort: any failure leaves fields null (null-safe).
+        long profile = Stopwatch.GetTimestamp();
         var (locLat, locLng, locCity) = await ResolveJobLocationAsync(
             r.VesselId, r.LocationLatitude, r.LocationLongitude, r.LocationCityCode, cancellationToken);
 
         // 1) Create the Draft (required).
+        long location = Stopwatch.GetTimestamp();
         var createResp = await _sr.Create(new CreateServiceRequestRequest
         {
             VesselId = r.VesselId,
@@ -101,6 +102,7 @@ public sealed class CreateMobileServiceRequestCommandHandler
         if (serviceRequestId <= 0)
             throw new AizenBusinessException("Service request could not be created.");
 
+        long createdAt = Stopwatch.GetTimestamp();
         // 2) Attachments (optional, best-effort) — files already uploaded client-side via /mobile/uploads.
         foreach (var att in r.Attachments ?? Enumerable.Empty<MobileServiceRequestAttachmentInput>())
         {
@@ -122,6 +124,7 @@ public sealed class CreateMobileServiceRequestCommandHandler
         }
 
         // 3) Publish (optional, best-effort) — submit the Draft to providers (Draft → Open).
+        long attached = Stopwatch.GetTimestamp();
         if (r.Publish)
         {
             try
@@ -135,7 +138,15 @@ public sealed class CreateMobileServiceRequestCommandHandler
         }
 
         // Return the assembled detail so the client sees exactly what persisted.
+        long published = Stopwatch.GetTimestamp();
         var detailResp = await _sr.GetDetail(serviceRequestId);
+        long finish = Stopwatch.GetTimestamp();
+        // One bounded event per slow call, excluding response mapping. Never log the request or user.
+        if (Stopwatch.GetElapsedTime(start, finish).TotalSeconds >= 1)
+            _logger.LogWarning(
+                "Slow mobile SR trace={RequestTrace} profileMs={ProfileMs} locationMs={LocationMs} createMs={CreateMs} attachmentsMs={AttachmentsMs} publishMs={PublishMs} detailMs={DetailMs}",
+                Activity.Current?.TraceId.ToString(), Ms(start, profile), Ms(profile, location),
+                Ms(location, createdAt), Ms(createdAt, attached), Ms(attached, published), Ms(published, finish));
         var detail = detailResp?.Body?.Detail;
         if (detail is not null)
             return await MobileServiceRequestMapper.MapDetailWithAttachmentUrlsAsync(detail, _fileStorage, _logger, cancellationToken);
@@ -158,6 +169,8 @@ public sealed class CreateMobileServiceRequestCommandHandler
             CanCancel = true,
         };
     }
+
+    private static double Ms(long from, long to) => Math.Round(Stopwatch.GetElapsedTime(from, to).TotalMilliseconds, 2);
 
     private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 

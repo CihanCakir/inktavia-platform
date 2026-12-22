@@ -55,6 +55,7 @@ public sealed class CreateServiceRequestCommandHandler : AizenCommandHandler<Cre
 
     public override async Task<CreateServiceRequestResponse?> Handle(CreateServiceRequestCommand request, CancellationToken cancellationToken)
     {
+        request.Timing?.EnterHandler();
         var currentUserId = _info.UserInfoAccessor.UserInfo.UserId;
         var rawToken      = _info.UserInfoAccessor.UserInfo.AccessToken; // forwarded to CargoDry + Payment
         var req = request.Request;
@@ -97,6 +98,7 @@ public sealed class CreateServiceRequestCommandHandler : AizenCommandHandler<Cre
                 throw new AizenBusinessException($"Location city code '{req.LocationCityCode}' is not a recognised ReferenceData city.");
         }
 
+        request.Timing?.EndValidation();
         await _repository.AddAsync(entity, cancellationToken);
 
         int sortOrder = 0;
@@ -115,7 +117,9 @@ public sealed class CreateServiceRequestCommandHandler : AizenCommandHandler<Cre
 
         // Materialize the database-generated key before publishing or mapping the response.
         // The existing command transaction still owns commit and rollback, including escrow.
+        request.Timing?.StartSave();
         await _db.SaveChangesAsync(cancellationToken);
+        request.Timing?.EndSave();
 
         // ── CargoDry supply v2: charge escrow at creation, then publish to the provider pool with an accept deadline. ──
         if (isCargoSupply)
@@ -170,6 +174,7 @@ public sealed class CreateServiceRequestCommandHandler : AizenCommandHandler<Cre
             ServiceRequestRealtimeEventType.ServiceRequestCreated,
             entity.ToDto(), currentUserId, ServiceRequestActorType.Owner, cancellationToken);
 
+        request.Timing?.EndHandler();
         return new CreateServiceRequestResponse(entity.ToDto());
     }
 }

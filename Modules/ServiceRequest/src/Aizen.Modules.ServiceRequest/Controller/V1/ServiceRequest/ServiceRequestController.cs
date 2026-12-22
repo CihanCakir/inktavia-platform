@@ -33,12 +33,15 @@ public sealed class ServiceRequestController : AizenWebApiController
 {
     private readonly IAizenCQRSProcessor _cqrs;
     private readonly IAizenInfoAccessor _info;
+    private readonly ILogger<ServiceRequestController> _logger;
 
-    public ServiceRequestController(IHttpContextAccessor httpContextAccessor, IAizenCQRSProcessor cqrs, IAizenInfoAccessor info)
+    public ServiceRequestController(IHttpContextAccessor httpContextAccessor, IAizenCQRSProcessor cqrs, IAizenInfoAccessor info,
+        ILogger<ServiceRequestController> logger)
         : base(httpContextAccessor)
     {
         _cqrs = cqrs;
         _info = info;
+        _logger = logger;
     }
 
     // Owner id resolution — prefer the asserted identity that a trusted BFF supplies via the
@@ -64,7 +67,10 @@ public sealed class ServiceRequestController : AizenWebApiController
     public async Task<AizenApiResponse<CreateServiceRequestResponse?>> Create(
         [FromBody] CreateServiceRequestRequest req, CancellationToken ct = default)
     {
-        var result = await _cqrs.ProcessAsync<CreateServiceRequestResponse>(new CreateServiceRequestCommand(req), ct);
+        var timing = new WriteTiming();
+        var result = await _cqrs.ProcessAsync<CreateServiceRequestResponse>(
+            new CreateServiceRequestCommand(req) { Timing = timing }, ct);
+        timing.Report(_logger, "Create");
         return SetResponse(result);
     }
 
@@ -186,7 +192,10 @@ public sealed class ServiceRequestController : AizenWebApiController
     public async Task<AizenApiResponse<UpdateServiceRequestResponse?>> Publish(
         [FromRoute] long serviceRequestId, CancellationToken ct = default)
     {
-        var result = await _cqrs.ProcessAsync<UpdateServiceRequestResponse>(new PublishServiceRequestCommand(serviceRequestId), ct);
+        var timing = new WriteTiming();
+        var result = await _cqrs.ProcessAsync<UpdateServiceRequestResponse>(
+            new PublishServiceRequestCommand(serviceRequestId) { Timing = timing }, ct);
+        timing.Report(_logger, "Publish");
         return SetResponse(result);
     }
 
