@@ -7,7 +7,7 @@ namespace Aizen.Modules.Messaging.Application.Query.GetMyConversationByContext;
 [DocumentationInfo("Get my conversation-by-context query",
     "Participant-scoped thread read keyed by domain context (e.g. ServiceRequest id). The caller MUST be a " +
     "participant of the resolved conversation; the user id comes from the authenticated principal, never the client.")]
-public sealed class GetMyConversationByContextQuery : AizenQuery<GetConversationDetailResponse>
+public sealed class GetMyConversationByContextQuery : AizenQuery<GetConversationDetailResponse?>
 {
     public MessagingContextType ContextType { get; }
     public long ContextId                   { get; }

@@ -93,13 +93,15 @@ public sealed class ConversationsController : AizenWebApiController
 
     [HttpGet("by-context/mine")]
     [ProducesResponseType(typeof(GetConversationDetailResponse), StatusCodes.Status200OK)]
-    public async Task<AizenApiResponse<GetConversationDetailResponse?>> GetMineByContext(
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AizenApiResponse<GetConversationDetailResponse>>> GetMineByContext(
         [FromQuery] MessagingContextType contextType,
         [FromQuery] long contextId,
         CancellationToken ct = default)
     {
-        var result = await _cqrs.ProcessAsync<GetConversationDetailResponse>(
+        var result = await _cqrs.ProcessAsync<GetConversationDetailResponse?>(
             new GetMyConversationByContextQuery(contextType, contextId), ct);
+        if (result is null) return NotFound();
         return SetResponse(result);
     }
 

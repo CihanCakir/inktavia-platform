@@ -73,7 +73,14 @@ public sealed class GetProviderSupportThreadQueryHandler
             throw new AizenBusinessException("Provider identity could not be resolved.");
 
         var contextId = _holder.UserId.Value * 100 + (int)request.Topic;
-        return (await _messaging.GetMyConversationByContext(MessagingContextType.Support, contextId)).Body;
+        try
+        {
+            return (await _messaging.GetMyConversationByContext(MessagingContextType.Support, contextId)).Body;
+        }
+        catch (Refit.ApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
     }
 }
 

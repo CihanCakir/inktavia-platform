@@ -27,8 +27,16 @@ public sealed class GetMobileChatThreadQueryHandler
         if (resolution.ProfileId is not > 0)
             throw new AizenBusinessException("No participant profile is linked to this account yet.");
 
-        var resp = await _messaging.GetMyConversationByContext(MessagingContextType.ServiceRequest, request.ServiceRequestId);
-        var thread = MobileChatMapper.MapThread(resp?.Body);
+        MobileChatThreadDto thread;
+        try
+        {
+            var resp = await _messaging.GetMyConversationByContext(MessagingContextType.ServiceRequest, request.ServiceRequestId);
+            thread = MobileChatMapper.MapThread(resp?.Body);
+        }
+        catch (Refit.ApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            thread = MobileChatMapper.MapThread(null);
+        }
         // Preserve the SR id even when the conversation doesn't exist yet (empty thread for a fresh SR).
         if (thread.ServiceRequestId <= 0) thread.ServiceRequestId = request.ServiceRequestId;
         return thread;
