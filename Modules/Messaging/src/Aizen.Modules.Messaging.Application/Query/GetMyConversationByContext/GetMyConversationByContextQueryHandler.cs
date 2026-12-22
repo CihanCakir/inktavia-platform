@@ -11,7 +11,7 @@ namespace Aizen.Modules.Messaging.Application.Query.GetMyConversationByContext;
     "Loads the thread for a domain context, authorizes the authenticated caller as a participant, and returns the " +
     "non-admin view (internal notes + blocked messages excluded), chronological.")]
 public sealed class GetMyConversationByContextQueryHandler
-    : AizenQueryHandler<GetMyConversationByContextQuery, GetConversationDetailResponse>
+    : AizenQueryHandler<GetMyConversationByContextQuery, GetConversationDetailResponse?>
 {
     private readonly IConversationRepository _conversationRepository;
     private readonly IAizenInfoAccessor _info;
@@ -24,22 +24,20 @@ public sealed class GetMyConversationByContextQueryHandler
         _info                   = info;
     }
 
-    public override async Task<GetConversationDetailResponse> Handle(
+    public override async Task<GetConversationDetailResponse?> Handle(
         GetMyConversationByContextQuery request, CancellationToken cancellationToken)
     {
         var userId = _info.UserInfoAccessor.UserInfo.UserId;
 
-        var conversation = await _conversationRepository.GetByContextWithMessagesAsync(
-            request.ContextType, request.ContextId, cancellationToken)
-            ?? throw new InvalidOperationException(
-                $"No conversation found for context {request.ContextType}:{request.ContextId}.");
+        if (userId <= 0) return null;
 
-        // PARTICIPANT-AUTHORIZATION: the authenticated caller must be a participant of this conversation. This is
-        // the guard that prevents a provider from reading a thread they don't belong to (userId is the asserted
-        // principal, never a client value).
-        if (!conversation.Participants.Any(p => p.UserId == userId))
-            throw new UnauthorizedAccessException(
-                $"User {userId} is not a participant of conversation {conversation.Id}.");
+        var conversation = await _conversationRepository.GetByContextWithMessagesAsync(
+            request.ContextType, request.ContextId, cancellationToken);
+
+        // Do not reveal whether a thread exists to anyone outside its current membership.
+        if (conversation is null || !conversation.Participants.Any(p =>
+                p.UserId == userId && p.IsActive && !p.IsDeleted))
+            return null;
 
         // Non-admin view: exclude soft-deleted, internal admin notes, and blocked messages; oldest-first render.
         var messages = conversation.Messages
