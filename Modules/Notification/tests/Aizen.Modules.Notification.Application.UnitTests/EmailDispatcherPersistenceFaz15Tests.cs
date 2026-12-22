@@ -44,6 +44,7 @@ public sealed class EmailDispatcherPersistenceFaz15Tests
     {
         private readonly FakeRepo _repo;
         private readonly bool _throw;
+        public string? Destination { get; private set; }
         public string ReturnedRef { get; } = "<abc123@inktavia.com>";
         // Transport çalıştığı ANDA satırın KALICI (repo'ya son yazılmış) durumu — before-send yazımının kanıtı.
         public NotificationStatus? DurableStatusAtSendTime { get; private set; }
@@ -52,26 +53,29 @@ public sealed class EmailDispatcherPersistenceFaz15Tests
 
         public Task<string> SendAsync(string toEmail, string subject, string htmlBody, CancellationToken ct)
         {
+            Destination = toEmail;
             DurableStatusAtSendTime = _repo.Last;
             if (_throw) throw new InvalidOperationException("smtp down");
             return Task.FromResult(ReturnedRef);
         }
     }
 
-    private sealed class UnusedIdentity : INotificationIdentityRemoteCall
+    private sealed class TestIdentity : INotificationIdentityRemoteCall
     {
         public Task<AizenApiResponse<List<ProviderForAreaResult>>> GetProvidersForArea(string cityCode, string? categoryCode = null, int take = 500) => throw new NotImplementedException();
         public Task<AizenApiResponse<List<long>>> GetAdminUserIds() => throw new NotImplementedException();
         public Task<AizenApiResponse<List<long>>> GetAllProviderProfileIds() => throw new NotImplementedException();
         public Task<AizenApiResponse<List<long>>> GetAllParticipantProfileIds() => throw new NotImplementedException();
         public Task<AizenApiResponse<ParticipantProfileIdResult>> GetParticipantProfileIdByUserId(long userId) => throw new NotImplementedException();
-        public Task<AizenApiResponse<ProfileContactEmailResult>> GetProfileContactEmail(long profileId) => throw new NotImplementedException();
+        public Task<AizenApiResponse<ProfileContactEmailResult>> GetProfileContactEmail(long profileId)
+            => Task.FromResult(new AizenApiResponse<ProfileContactEmailResult>(AizenResponseHeader.Success(),
+                new ProfileContactEmailResult { ProfileId = profileId, Email = "profile@example.invalid" }));
         public Task<AizenApiResponse<ProfilePreferredLanguageResult>> GetProfilePreferredLanguage(long profileId) => throw new NotImplementedException();
         public Task<AizenApiResponse<ProfilePhoneNumberResult>> GetProfilePhoneNumber(long profileId) => throw new NotImplementedException();
     }
 
     // recipientEmail'i metadata'dan çözdürürüz → identity remote-call'a hiç gidilmez.
-    private static NotificationEntity NewEmailNotification() =>
+    private static NotificationEntity NewEmailNotification(string metadata = "{\"recipientEmail\":\"test@inktavia.com\"}") =>
         NotificationEntity.Create(
             recipientUserId: 42,
             type: NotificationType.ServiceRequestCreated,
@@ -79,7 +83,30 @@ public sealed class EmailDispatcherPersistenceFaz15Tests
             templateCode: "TPL",
             title: "Konu",
             body: "<p>gövde</p>",
-            metadataJson: "{\"recipientEmail\":\"test@inktavia.com\"}");
+            metadataJson: metadata);
+
+    private static async Task AssertProfileFallback(string metadata)
+    {
+        var repo = new FakeRepo();
+        var sender = new FakeEmailSender(repo, @throw: false);
+        // Numeric or mixed SR data must not override the profile destination.
+        var sut = new EmailNotificationDispatcher(sender, repo, new TestIdentity(),
+            Microsoft.Extensions.Options.Options.Create(new NotificationDeepLinkOptions()),
+            NullLogger<EmailNotificationDispatcher>.Instance);
+        await sut.DispatchAsync(NewEmailNotification(metadata), CancellationToken.None);
+        Assert.Equal("profile@example.invalid", sender.Destination);
+        Assert.Equal(NotificationStatus.Sent, repo.Last);
+    }
+
+    [Fact]
+    public Task NumericRequestUsesProfile() => AssertProfileFallback("""{"serviceRequestId":42}""");
+
+    [Fact]
+    public Task MixedMetadataDoesNotOverrideDestination()
+        => AssertProfileFallback("""{"recipientEmail":"other@example.invalid","serviceRequestId":42}""");
+
+    [Fact]
+    public Task BrokenJsonUsesProfile() => AssertProfileFallback("{");
 
     [Fact]
     public void Sensitive_payload_is_available_only_during_delivery()
@@ -99,12 +126,13 @@ public sealed class EmailDispatcherPersistenceFaz15Tests
     {
         var repo = new FakeRepo();
         var sender = new FakeEmailSender(repo, @throw: false);
-        var sut = new EmailNotificationDispatcher(sender, repo, new UnusedIdentity(),
+        var sut = new EmailNotificationDispatcher(sender, repo, new TestIdentity(),
             Microsoft.Extensions.Options.Options.Create(new NotificationDeepLinkOptions()),
             NullLogger<EmailNotificationDispatcher>.Instance);
         var notification = NewEmailNotification();
 
         await sut.DispatchAsync(notification, CancellationToken.None);
+        Assert.Equal("test@inktavia.com", sender.Destination);
 
         // Başarı ARTIK kalıcı (eskiden hiç yazılmıyordu) ve sıra Pending'ten çıkışı gösteriyor.
         repo.Persisted.Should().Equal(NotificationStatus.Sending, NotificationStatus.Sent);
@@ -118,7 +146,7 @@ public sealed class EmailDispatcherPersistenceFaz15Tests
     {
         var repo = new FakeRepo();
         var sender = new FakeEmailSender(repo, @throw: true);
-        var sut = new EmailNotificationDispatcher(sender, repo, new UnusedIdentity(),
+        var sut = new EmailNotificationDispatcher(sender, repo, new TestIdentity(),
             Microsoft.Extensions.Options.Options.Create(new NotificationDeepLinkOptions()),
             NullLogger<EmailNotificationDispatcher>.Instance);
         var notification = NewEmailNotification();
@@ -134,7 +162,7 @@ public sealed class EmailDispatcherPersistenceFaz15Tests
     {
         var repo = new FakeRepo();
         var sender = new FakeEmailSender(repo, @throw: false);
-        var sut = new EmailNotificationDispatcher(sender, repo, new UnusedIdentity(),
+        var sut = new EmailNotificationDispatcher(sender, repo, new TestIdentity(),
             Microsoft.Extensions.Options.Options.Create(new NotificationDeepLinkOptions()),
             NullLogger<EmailNotificationDispatcher>.Instance);
 

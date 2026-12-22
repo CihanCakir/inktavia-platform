@@ -26,7 +26,7 @@ public sealed class NotificationTemplateContentRepository : INotificationTemplat
                   && c.Status == TemplateContentStatus.Published
             select c;
 
-        return await query.ToListAsync(ct);
+        return await query.AsNoTracking().ToListAsync(ct);
     }
 
     public Task<List<NotificationTemplateContentEntity>> GetAllByTemplateIdAsync(long templateId, CancellationToken ct)
