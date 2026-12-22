@@ -5,6 +5,7 @@ name: Frontend surum isaretci denetimi
 #
 # Ne zaman kosar:
 #  • PR/push (develop) — bir isaretci bumpladiginda ya da app.yaml/values degistiginde dogrular.
+#    PR'da yalniz o PR'in degistirdigi isaretcinin bayatligi hatadir, digerleri uyari olur.
 #  • schedule (gunluk) — frontend AYRI REPODAN merge edilip bu isaretci UNUTULURSA, platform'da
 #    hic degisiklik olmasa bile bayatligi en gec 1 gun icinde YUKSEK SESLE (kirmizi run) yakalar.
 #  • workflow_dispatch — elle tetik.
@@ -52,6 +53,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2   # PR'in degistirdigi isaretciler HEAD^1 ile bulunur
       - name: Isaretci denetimi
         env:
           # Ozel GHCR paketleri icin pull token'i bununla alinir. Betik GITHUB_TOKEN yoksa
