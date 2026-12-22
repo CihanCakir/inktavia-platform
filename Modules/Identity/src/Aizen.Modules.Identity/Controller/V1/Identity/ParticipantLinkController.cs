@@ -28,6 +28,13 @@ namespace Aizen.Modules.InktaviaStore.Controller.V1.Identity
             _sender = cqrsProcessor;
         }
 
+        [Authorize(Policy = "IdentityRead")]
+        [HttpGet("participant/profiles/by-subject/{keycloakSubject}/ids")]
+        [ProducesResponseType(typeof(ParticipantProfileIdDto), StatusCodes.Status200OK)]
+        public async Task<AizenApiResponse<ParticipantProfileIdDto>> FindParticipantIds(
+            [FromRoute] string keycloakSubject, CancellationToken ct)
+            => SetResponse(await _sender.ProcessAsync(new FindParticipantIdsQuery(keycloakSubject), ct));
+
         // GET /api/v1/identity/participant/profiles/by-subject/{keycloakSubject}
         [Authorize(Policy = "IdentityRead")]
         [HttpGet("participant/profiles/by-subject/{keycloakSubject}")]

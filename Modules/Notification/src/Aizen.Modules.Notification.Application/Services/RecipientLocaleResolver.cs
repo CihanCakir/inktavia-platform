@@ -16,6 +16,9 @@ public sealed class RecipientLocaleResolver : ILocaleResolver
     private readonly INotificationIdentityRemoteCall _identity;
     private readonly IAizenClientInfoAccessor _clientInfo;
     private readonly NotificationOptions _options;
+    // Scoped to one dispatch. Remember only the last successful lookup, never the request's fallback.
+    private sealed record Preference(long Recipient, string? Language);
+    private volatile Preference? _last;
     private readonly ILogger<RecipientLocaleResolver> _logger;
 
     public RecipientLocaleResolver(
@@ -36,12 +39,19 @@ public sealed class RecipientLocaleResolver : ILocaleResolver
         //     Remote-call best-effort: bir hata/parse sorunu sessizce bir sonraki adıma düşürür.
         if (recipientProfileOrUserId > 0)
         {
+            if (_last is { } hit && hit.Recipient == recipientProfileOrUserId)
+                return hit.Language ?? RequestOrDefault();
+
             try
             {
                 var resolved = await _identity.GetProfilePreferredLanguage(recipientProfileOrUserId);
-                var persisted = NormalizeAndValidate(resolved?.Body?.PreferredLanguage);
-                if (persisted is not null)
-                    return persisted;
+                if (resolved?.Body is { } body && body.ProfileId == recipientProfileOrUserId)
+                {
+                    // An explicitly unset preference is a successful lookup too.
+                    var persisted = NormalizeAndValidate(body.PreferredLanguage);
+                    _last = new Preference(recipientProfileOrUserId, persisted);
+                    return persisted ?? RequestOrDefault();
+                }
             }
             catch (Exception ex)
             {
@@ -51,6 +61,11 @@ public sealed class RecipientLocaleResolver : ILocaleResolver
             }
         }
 
+        return RequestOrDefault();
+    }
+
+    private string RequestOrDefault()
+    {
         // (2) İstek bağlamı — ClientInfo.Language ham Accept-Language olabilir; normalize + allowlist ile doğrulanır.
         var fromRequest = NormalizeAndValidate(_clientInfo.ClientInfo?.Language);
         if (fromRequest is not null)

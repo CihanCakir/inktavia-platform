@@ -60,8 +60,8 @@ public sealed class CreateMobileServiceRequestCommandHandler
             throw new AizenBusinessException("A title is required.");
 
         // Resolve → sets the identity holder so the create asserts as this participant (OwnerUserId = caller).
-        var resolution = await _resolver.ResolveAsync(cancellationToken);
-        if (resolution.ProfileId is not > 0)
+        var resolvedProfileId = await _resolver.ResolveIdAsync(cancellationToken);
+        if (resolvedProfileId is not > 0)
             throw new AizenBusinessException("No participant profile is linked to this account yet.");
 
         // Job location = the vessel's location. When the client omits it, default from the vessel's selectedLocation

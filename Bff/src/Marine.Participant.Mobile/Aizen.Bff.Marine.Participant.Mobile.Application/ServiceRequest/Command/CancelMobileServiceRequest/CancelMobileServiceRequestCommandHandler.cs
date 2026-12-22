@@ -39,8 +39,8 @@ public sealed class CancelMobileServiceRequestCommandHandler
     public override async Task<MobileServiceRequestDetailDto?> Handle(
         CancelMobileServiceRequestCommand request, CancellationToken cancellationToken)
     {
-        var resolution = await _resolver.ResolveAsync(cancellationToken);
-        if (resolution.ProfileId is not > 0)
+        var resolvedProfileId = await _resolver.ResolveIdAsync(cancellationToken);
+        if (resolvedProfileId is not > 0)
             throw new AizenBusinessException("No participant profile is linked to this account yet.");
 
         await MobileServiceRequestMapper.EnsureOwnedAsync(

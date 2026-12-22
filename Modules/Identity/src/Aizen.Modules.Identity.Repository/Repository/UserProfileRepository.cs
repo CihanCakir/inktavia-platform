@@ -1,3 +1,4 @@
+using Aizen.Modules.Identity.Abstraction.Dto.Participant;
 using Aizen.Modules.Identity.Abstraction;
 using Aizen.Modules.Identity.Domain.Entities;
 using Aizen.Modules.Identity.Domain.Interface;
@@ -76,6 +77,19 @@ namespace Aizen.Modules.Identity.Repository.Identity.Repository
                          && !p.IsDeleted
                          && p.User.KeycloakSubjectId == keycloakSubjectId,
                     cancellationToken);
+        }
+
+        public async Task<ParticipantProfileIdDto?> FindParticipantIdsAsync(
+            string keycloakSubjectId, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(keycloakSubjectId))
+                return null;
+
+            return await _dbContext.UserProfiles.AsNoTracking()
+                .Where(p => p.RoleContext == WorkshopRoleContext.Participant && !p.IsDeleted
+                    && p.User.KeycloakSubjectId == keycloakSubjectId)
+                .Select(p => new ParticipantProfileIdDto { UserId = p.UserId, ProfileId = p.Id })
+                .FirstOrDefaultAsync(cancellationToken);
         }
 
         public async Task AddProfileAsync(UserProfileEntity profile)
