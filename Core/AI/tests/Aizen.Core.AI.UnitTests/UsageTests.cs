@@ -85,4 +85,46 @@ public sealed class UsageTests
         var act = () => guard.AddSpendAsync(new AiUsageScope(), -1m, default);
         await act.Should().ThrowAsync<ArgumentOutOfRangeException>();
     }
+
+    [Fact]
+    public async Task Monthly_limit_spans_days_and_resets_next_month()
+    {
+        var clock = new ManualClock { Now = new(2026, 12, 30, 12, 0, 0, TimeSpan.Zero) };
+        var guard = new AiBudgetGuard(new InMemoryAiSpendStore(), clock, TestOptions.Create(o => o.Budget.MonthlyLimitUsd = 5m));
+
+        await guard.AddSpendAsync(new AiUsageScope(), 3m, default);
+        clock.Now = clock.Now.AddDays(1); // 31 December, new day, same month
+        (await guard.CheckAsync(new AiUsageScope(), default)).Allowed.Should().BeTrue();
+        await guard.AddSpendAsync(new AiUsageScope(UserId: 7), 2m, default);
+        (await guard.CheckAsync(new AiUsageScope(), default)).Should().Be(new AiBudgetDecision(false, "monthly", 5m, 5m));
+
+        clock.Now = new(2027, 1, 1, 0, 0, 1, TimeSpan.Zero);
+        (await guard.CheckAsync(new AiUsageScope(), default)).Allowed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Warning_is_raised_once_per_limit_when_threshold_is_crossed()
+    {
+        var guard = new AiBudgetGuard(new InMemoryAiSpendStore(), new ManualClock(), TestOptions.Create(o =>
+        {
+            o.Budget.DailyLimitUsd = 10m;
+            o.Budget.MonthlyLimitUsd = 100m;
+        }));
+
+        await guard.AddSpendAsync(new AiUsageScope(), 7.99m, default);
+        await guard.CheckAsync(new AiUsageScope(), default);
+        guard.WarnedKeys.Should().BeEmpty();
+
+        await guard.AddSpendAsync(new AiUsageScope(), 0.01m, default);
+        (await guard.CheckAsync(new AiUsageScope(), default)).Allowed.Should().BeTrue();
+        (await guard.CheckAsync(new AiUsageScope(), default)).Allowed.Should().BeTrue();
+        guard.WarnedKeys.Should().ContainSingle().Which.Should().Be("ai-spend:daily:20261201");
+    }
+
+    [Fact]
+    public void Warning_ratio_outside_range_is_rejected()
+    {
+        var act = () => new AiBudgetGuard(new InMemoryAiSpendStore(), new ManualClock(), TestOptions.Create(o => o.Budget.WarnAtRatio = 1.5m));
+        act.Should().Throw<ArgumentOutOfRangeException>();
+    }
 }
