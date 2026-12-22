@@ -22,7 +22,9 @@ namespace Aizen.Modules.Notification.Application.Services.Firebase;
 /// </summary>
 public sealed class FcmSender : IFcmSender
 {
-    private readonly FirebaseMessaging _messaging;
+    // FirebaseApp names are process-wide. Device repositories must remain scoped.
+    private static readonly object AppLock = new();
+    private readonly IOptions<PushFirebaseSettings> _options;
     private readonly IUserDeviceTokenRepository _tokenRepository;
     private readonly ILogger<FcmSender> _logger;
 
@@ -34,12 +36,30 @@ public sealed class FcmSender : IFcmSender
         _tokenRepository = tokenRepository;
         _logger = logger;
 
-        var settings = options.Value;
-        var app = FirebaseApp.GetInstance(settings.ProjectId)
-            ?? FirebaseApp.Create(
-                new AppOptions { Credential = GoogleCredential.FromJson(settings.ToServiceAccountJson()) },
-                settings.ProjectId);   // named instance → idempotent across scopes/replicas
-        _messaging = FirebaseMessaging.GetMessaging(app);
+        _options = options;
+    }
+
+    // The dispatcher graph is constructed for every channel. Never initialize
+    // a push transport on an e-mail or in-app delivery. A failed init can retry.
+    internal FirebaseMessaging GetMessaging()
+    {
+        try
+        {
+            var settings = _options.Value;
+            lock (AppLock)
+            {
+                var app = FirebaseApp.GetInstance(settings.ProjectId)
+                    ?? FirebaseApp.Create(
+                        new AppOptions { Credential = GoogleCredential.FromJson(settings.ToServiceAccountJson()) },
+                        settings.ProjectId);
+                return FirebaseMessaging.GetMessaging(app);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // A credential parser may include input in its exception details.
+            throw new InvalidOperationException($"Firebase initialization failed ({ex.GetType().Name}).");
+        }
     }
 
     /// <inheritdoc />
@@ -51,7 +71,7 @@ public sealed class FcmSender : IFcmSender
         var message = FcmMessageMapper.CreateMessage(deviceToken, title, body, dataJson);
         try
         {
-            var messageId = await _messaging.SendAsync(message, ct);
+            var messageId = await GetMessaging().SendAsync(message, ct);
             _logger.LogInformation("FCM push sent. Token={Token} MessageId={MessageId}", Mask(deviceToken), messageId);
             return messageId;
         }
@@ -90,7 +110,7 @@ public sealed class FcmSender : IFcmSender
         foreach (var chunk in FcmMessageMapper.ChunkTokens(deviceTokens))
         {
             var multicast = FcmMessageMapper.CreateMulticast(chunk, title, body, dataJson);
-            var response = await _messaging.SendEachForMulticastAsync(multicast, ct);
+            var response = await GetMessaging().SendEachForMulticastAsync(multicast, ct);
 
             for (var i = 0; i < response.Responses.Count; i++)
             {
