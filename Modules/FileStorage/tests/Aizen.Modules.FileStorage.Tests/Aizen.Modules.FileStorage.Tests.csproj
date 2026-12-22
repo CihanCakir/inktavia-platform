@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="NSubstitute" Version="5.3.0" />
     <PackageReference Include="coverlet.collector" Version="6.0.2" />
     <PackageReference Include="FluentAssertions" Version="8.10.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
@@ -20,6 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../src/Aizen.Modules.FileStorage/Aizen.Modules.FileStorage.csproj" />
     <ProjectReference Include="..\..\src\Aizen.Modules.FileStorage.Domain\Aizen.Modules.FileStorage.Domain.csproj" />
     <ProjectReference Include="..\..\src\Aizen.Modules.FileStorage.Abstraction\Aizen.Modules.FileStorage.Abstraction.csproj" />
     <ProjectReference Include="..\..\..\..\Core\Domain\src\Aizen.Core.Domain\Aizen.Core.Domain.csproj" />
