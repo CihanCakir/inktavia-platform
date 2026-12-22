@@ -2,6 +2,7 @@ using Aizen.Core.CQRS.Handler;
 using Aizen.Core.InfoAccessor.Abstraction;
 using Aizen.Modules.Vessel.Abstraction.Enum;
 using Aizen.Modules.Vessel.Application.Mapping;
+using Aizen.Modules.Vessel.Repository.Persistence;
 using Aizen.Modules.Vessel.Domain.Entities.Vessel;
 using Aizen.Modules.Vessel.Domain.Interface.Repository;
 using Aizen.Modules.Vessel.Domain.Interface.Service;
@@ -13,18 +14,18 @@ namespace Aizen.Modules.Vessel.Application.Command.Vessel;
 public sealed class CreateVesselCommandHandler : AizenCommandHandler<CreateVesselCommand, CreateVesselResponse>
 {
     private readonly IVesselRepository _vesselRepository;
-    private readonly IVesselOwnerRepository _ownerRepository;
+    private readonly VesselDbContext _db;
     private readonly IVesselCacheInvalidationService _invalidation;
     private readonly IAizenInfoAccessor _info;
 
     public CreateVesselCommandHandler(
         IVesselRepository vesselRepository,
-        IVesselOwnerRepository ownerRepository,
+        VesselDbContext db,
         IVesselCacheInvalidationService invalidation,
         IAizenInfoAccessor info)
     {
         _vesselRepository = vesselRepository;
-        _ownerRepository = ownerRepository;
+        _db = db;
         _invalidation = invalidation;
         _info = info;
     }
@@ -59,6 +60,10 @@ public sealed class CreateVesselCommandHandler : AizenCommandHandler<CreateVesse
         entity.AddOwner(currentUserId, null, VesselOwnershipRole.PrimaryOwner, true);
 
         await _vesselRepository.AddAsync(entity, cancellationToken);
+
+        // Flush the aggregate inside the existing CQRS transaction so both generated
+        // keys are available before mapping. The decorator still owns commit/rollback.
+        await _db.SaveChangesAsync(cancellationToken);
 
         await _invalidation.InvalidateUserVesselListAsync(currentUserId, cancellationToken);
 

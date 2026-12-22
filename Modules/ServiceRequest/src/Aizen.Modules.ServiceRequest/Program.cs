@@ -86,6 +86,25 @@ app.UseAizenRealtime();
 
 await app.SeedServiceRequestAsync();
 
+// Prime the same async EF query plan used by the first detail read, before serving
+// a burst of requests. A non-generated key avoids reading a customer aggregate.
+var stopping = app.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+await using (var scope = app.Services.CreateAsyncScope())
+using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(stopping))
+{
+    deadline.CancelAfter(TimeSpan.FromSeconds(3));
+    try
+    {
+        var repository = scope.ServiceProvider.GetRequiredService<Aizen.Modules.ServiceRequest.Domain.Interface.Repository.IServiceRequestRepository>();
+        await repository.GetByIdWithDetailsAsync(-1L, deadline.Token);
+    }
+    catch (Exception ex) when (!stopping.IsCancellationRequested)
+    {
+        app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Startup")
+            .LogWarning("Detail query warm-up skipped ({Reason})", ex.GetType().Name);
+    }
+}
+
 app.MapHub<ServiceRequestHub>("/hubs/servicerequest");
 
 app.Run();
