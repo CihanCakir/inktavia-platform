@@ -77,12 +77,11 @@ public sealed class CreateMobileVesselCommandHandler
         if (created is null)
             throw new AizenBusinessException("Vessel could not be created.");
 
-        // The module builds its response DTO from the entity BEFORE the unit-of-work commits, so the returned
-        // Id is 0 (the DB identity is assigned at commit). The row IS committed by the time this returns, so
-        // recover the real Id deterministically by the just-created vessel's globally-unique VesselCode — a
-        // brand-new code is never cached, so the by-code read hits the DB and returns the persisted Id. This
-        // replaces the previous re-read of the caller's paged list, which could serve a stale cached page
-        // (the list read uses a different page size than the invalidation evicts) → a false "could not create".
+        // During a rolling upgrade older Vessel pods can still return a zero ID.
+        // Only the new, persisted projection can replace the detail read for a plain create.
+        if (created.Id > 0 && !HasSpec(payload.Spec) && !HasEngine(payload.Engine))
+            return MobileVesselMapper.MapDetail(new() { Vessel = created });
+
         var vesselId = created.Id;
         if (vesselId <= 0 && !string.IsNullOrWhiteSpace(created.VesselCode))
         {
