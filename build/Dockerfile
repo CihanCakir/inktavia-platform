@@ -51,6 +51,10 @@ WORKDIR /app
 COPY --from=build /app/publish .
 EXPOSE 8080
 
-# ENTRYPOINT'in exec biçimi değişken genişletmez; `exec` ile dotnet'i PID 1 yapıyoruz ki
-# SIGTERM doğrudan uygulamaya ulaşsın (aksi hâlde k8s pod'u 30 sn bekleyip SIGKILL atar).
-ENTRYPOINT ["sh", "-c", "exec dotnet /app/${APP_DLL}"]
+# Ubuntu sh (dash) noktalı ortam anahtarlarını dotnet'e aktarmıyor. Örneğin EF'in
+# SQL filtresi kaybolursa her sorgu Information olarak konsola yazılır.
+# İmaj değiştiğinde bu davranışı derleme sırasında da kontrol et.
+RUN test -f "/app/${APP_DLL}" && env 'Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command=Warning' \
+    /bin/bash -p -c 'exec printenv Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command' | grep -qx Warning
+# exec ile PID 1 ve SIGTERM davranışını koru. -p, BASH_ENV başlangıç dosyalarını devre dışı bırakır.
+ENTRYPOINT ["/bin/bash", "-p", "-c", "exec dotnet \"/app/${APP_DLL}\""]
