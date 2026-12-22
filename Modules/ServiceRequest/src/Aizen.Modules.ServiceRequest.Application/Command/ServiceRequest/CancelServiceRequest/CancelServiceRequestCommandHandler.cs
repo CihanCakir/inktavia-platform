@@ -65,7 +65,7 @@ public sealed class CancelServiceRequestCommandHandler : AizenCommandHandler<Can
             entity.Id, previousStatus, ServiceRequestStatus.Cancelled,
             request.Request.Reason, currentUserId, ServiceRequestActorType.Owner);
         entity.AddStatusHistory(history);
-        _repository.Update(entity);
+        // GetByIdAsync tracks this aggregate. Let EF persist only changed properties and the new history.
 
         await _realtimePublisher.PublishAsync(entity.Id, entity.RequestCode, entity.OwnerUserId, null,
             ServiceRequestRealtimeEventType.ServiceRequestStatusChanged,

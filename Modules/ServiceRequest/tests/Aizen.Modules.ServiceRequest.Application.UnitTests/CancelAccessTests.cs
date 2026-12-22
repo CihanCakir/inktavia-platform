@@ -68,7 +68,7 @@ public sealed class CancelAccessTests
         await Handler(7).Handle(new(42, new()) { RequireOwner = true }, default);
         Assert.Equal(ServiceRequestStatus.Cancelled, entity.Status);
         await _repository.Received(1).GetByIdAsync(42, Arg.Any<CancellationToken>());
-        _repository.Received(1).Update(entity);
+        _repository.DidNotReceive().Update(entity);
         Assert.Single(_bus.ReceivedCalls());
     }
 }

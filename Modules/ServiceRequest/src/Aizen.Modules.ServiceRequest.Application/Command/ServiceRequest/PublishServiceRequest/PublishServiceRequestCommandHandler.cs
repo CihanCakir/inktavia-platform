@@ -57,7 +57,7 @@ public sealed class PublishServiceRequestCommandHandler : AizenCommandHandler<Pu
         // QA4 — record the publish transition (→ Open) so the SR timeline reflects the real lifecycle.
         entity.AddStatusHistory(ServiceRequestStatusHistoryEntity.Create(
             entity.Id, prevStatus, entity.Status, "Service request published", currentUserId, ServiceRequestActorType.Owner));
-        _repository.Update(entity);
+        // GetByIdAsync tracks this aggregate. Let EF persist only changed properties and the new history.
         await _realtimePublisher.PublishAsync(entity.Id, entity.RequestCode, entity.OwnerUserId, null,
             ServiceRequestRealtimeEventType.ServiceRequestStatusChanged,
             entity.ToDto(), currentUserId, ServiceRequestActorType.Owner, cancellationToken);
