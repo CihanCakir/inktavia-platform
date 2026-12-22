@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Encodings.Web;
 using Aizen.Modules.Notification.Abstraction.Enum;
 using Aizen.Modules.Notification.Domain.Entities;
@@ -22,6 +23,12 @@ public sealed class TemplateRenderer : ITemplateRenderer
     private readonly ITemplateInterpolator                  _interpolator;
     private readonly IReadOnlyCollection<string>            _allowedDeepLinkHosts;
     private readonly IReadOnlyCollection<string>            _allowedDeepLinkSchemes;
+
+    // Renderer is scoped. Keep one published source per channel and one layout for this
+    // sequential fan-out. Never retain recipient variables, chosen locale or rendered HTML.
+    private sealed record Source(string Code, List<NotificationTemplateContentEntity> Contents);
+    private readonly ConcurrentDictionary<NotificationChannel, Source> _sources = new();
+    private volatile EmailLayoutEntity? _lastLayout;
 
     // deepLinkOptions opsiyonel: verilmezse allowlist boş (yalnız göreli yollara izin). DI IOptions'ı enjekte eder.
     // baseUrlOptions (Notification bölümü) verilirse yapılandırılmış base URL host'ları ve mobil şema allowlist'e
@@ -75,9 +82,17 @@ public sealed class TemplateRenderer : ITemplateRenderer
     {
         var normalizedLocale = string.IsNullOrWhiteSpace(locale) ? DefaultLocale : locale.ToLowerInvariant();
 
-        var published = await _contentRepo.GetPublishedByTemplateCodeAndChannelAsync(templateCode, channel, ct);
-        if (published.Count == 0)
-            throw new TemplateContentMissingException(templateCode, channel, normalizedLocale);
+        ct.ThrowIfCancellationRequested();
+        if (!_sources.TryGetValue(channel, out var source) || source.Code != templateCode)
+        {
+            var rows = await _contentRepo.GetPublishedByTemplateCodeAndChannelAsync(templateCode, channel, ct);
+            if (rows.Count == 0)
+                throw new TemplateContentMissingException(templateCode, channel, normalizedLocale);
+
+            source = new Source(templateCode, rows);
+            _sources[channel] = source;
+        }
+        var published = source.Contents;
 
         // Fallback zinciri: istenen locale → 'en' → ilk Published. Bir locale içinde en yüksek Version seçilir.
         var content = Select(published, normalizedLocale)
@@ -114,7 +129,13 @@ public sealed class TemplateRenderer : ITemplateRenderer
             var innerHtml = RenderStrict(content.HtmlTemplate ?? content.BodyTemplate, htmlEncodedVars);
 
             var layoutCode = string.IsNullOrWhiteSpace(content.LayoutCode) ? DefaultLayoutCode : content.LayoutCode!;
-            var layout = await _layoutRepo.GetActiveByCodeAsync(layoutCode, ct);
+            var layout = _lastLayout;
+            if (layout is null || !layout.IsActive ||
+                !string.Equals(layout.Code, layoutCode, StringComparison.OrdinalIgnoreCase))
+            {
+                layout = await _layoutRepo.GetActiveByCodeAsync(layoutCode, ct);
+                if (layout is not null) _lastLayout = layout;
+            }
 
             title = subject;
             body  = layout is not null

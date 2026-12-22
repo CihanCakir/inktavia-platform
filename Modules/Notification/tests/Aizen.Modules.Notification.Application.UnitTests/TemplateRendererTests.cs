@@ -21,11 +21,15 @@ public sealed class TemplateRendererTests
         private readonly List<NotificationTemplateContentEntity> _all;
         public FakeContentRepo(params NotificationTemplateContentEntity[] all) => _all = all.ToList();
 
+        public int Reads { get; private set; }
         public Task<List<NotificationTemplateContentEntity>> GetPublishedByTemplateCodeAndChannelAsync(
             string templateCode, NotificationChannel channel, CancellationToken ct = default)
-            => Task.FromResult(_all
+        {
+            Reads++;
+            return Task.FromResult(_all
                 .Where(c => c.Channel == channel && c.Status == TemplateContentStatus.Published)
                 .ToList());
+        }
 
         public Task AddAsync(NotificationTemplateContentEntity e, CancellationToken ct = default) => Task.CompletedTask;
         public Task UpdateAsync(NotificationTemplateContentEntity e, CancellationToken ct = default) => Task.CompletedTask;
@@ -43,10 +47,14 @@ public sealed class TemplateRendererTests
         private readonly EmailLayoutEntity? _layout;
         public FakeLayoutRepo(EmailLayoutEntity? layout = null) => _layout = layout;
 
+        public int Reads { get; private set; }
         public Task<EmailLayoutEntity?> GetActiveByCodeAsync(string code, CancellationToken ct = default)
-            => Task.FromResult(_layout is not null
+        {
+            Reads++;
+            return Task.FromResult(_layout is not null
                 && string.Equals(_layout.Code, code, StringComparison.OrdinalIgnoreCase)
                 && _layout.IsActive ? _layout : null);
+        }
 
         public Task AddAsync(EmailLayoutEntity e, CancellationToken ct = default) => Task.CompletedTask;
     }
@@ -69,6 +77,49 @@ public sealed class TemplateRendererTests
 
     private static Dictionary<string, string> Vars(params (string k, string v)[] kv)
         => kv.ToDictionary(x => x.k, x => x.v);
+
+    [Fact]
+    public async Task ReusesOnlyPublishedInputsInsideOneDispatch()
+    {
+        var content = new FakeContentRepo(InApp("en", 1, "EN {{x}}", "body"),
+            InApp("tr", 1, "TR {{x}}", "body"), Email("en", 1, "Mail", "<p>{{x}}</p>"));
+        var layouts = new FakeLayoutRepo(EmailLayoutEntity.Create("DEFAULT", "L", "<div>{{content}}</div>"));
+        var sut = Sut(content, layouts);
+
+        foreach (var (locale, name) in new[] { ("tr", "Ada"), ("en", "Eva"), ("en", "Mia") })
+        {
+            var card = await sut.RenderAsync(Code, NotificationChannel.InApp, locale, Vars(("x", name)));
+            var mail = await sut.RenderAsync(Code, NotificationChannel.Email, locale, Vars(("x", name)));
+            card.Title.Should().Be($"{locale.ToUpperInvariant()} {name}");
+            mail.Body.Should().Be($"<div><p>{name}</p></div>");
+        }
+
+        content.Reads.Should().Be(2);
+        layouts.Reads.Should().Be(1);
+        await sut.RenderAsync("OTHER", NotificationChannel.InApp, "en", Vars(("x", "B")));
+        content.Reads.Should().Be(3);
+        await Sut(content, layouts).RenderAsync(Code, NotificationChannel.Email, "en", Vars(("x", "C")));
+        content.Reads.Should().Be(4);
+        layouts.Reads.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task MissesAreRetriedAndHitsRespectCancellation()
+    {
+        var content = new FakeContentRepo(Email("en", 1, "Subject", "Body"));
+        var layouts = new FakeLayoutRepo();
+        var sut = Sut(content, layouts);
+        for (var i = 0; i < 2; i++)
+        {
+            await Assert.ThrowsAsync<TemplateContentMissingException>(() =>
+                sut.RenderAsync(Code, NotificationChannel.InApp, "tr", Vars()));
+            await sut.RenderAsync(Code, NotificationChannel.Email, "tr", Vars());
+        }
+        layouts.Reads.Should().Be(2);
+        content.Reads.Should().Be(3);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            sut.RenderAsync(Code, NotificationChannel.Email, "en", Vars(), new CancellationToken(true)));
+    }
 
     [Fact]
     public async Task Requested_locale_wins_over_en()
