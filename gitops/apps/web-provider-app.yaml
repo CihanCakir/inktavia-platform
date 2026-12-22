@@ -32,7 +32,7 @@ spec:
         - values-dev.yaml
       parameters:
         - name: image.tag
-          value: "sha-d24837a"
+          value: "sha-3fd8c47"
   destination:
     server: https://kubernetes.default.svc
     namespace: inktavia-dev
