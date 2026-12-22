@@ -53,6 +53,15 @@ public sealed class BudgetOptions
     public decimal? DailyLimitUsd { get; set; }
     public decimal? PerUserDailyLimitUsd { get; set; }
     public decimal? PerRunLimitUsd { get; set; }
+
+    /// <summary>Calendar month (UTC) limit across all callers (MI-COST-01). Null disables it.</summary>
+    public decimal? MonthlyLimitUsd { get; set; }
+
+    /// <summary>
+    /// Share of a limit (0–1) at which a warning is logged once per limit and period, before calls are stopped.
+    /// Null disables warnings.
+    /// </summary>
+    public decimal? WarnAtRatio { get; set; } = 0.8m;
 }
 
 public sealed class RedactionOptions
