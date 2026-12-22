@@ -90,6 +90,8 @@ tolerations: []
 affinity: {}
 
 env:
+  - name: RemoteCalls__IMarineIntelligenceRemoteCall__BaseUrl
+    value: "http://aizen-marineintelligence"
   # ── Sırlar ───────────────────────────────────────────────────────────────────
   - name: REDIS_PASSWORD
     valueFrom:

@@ -126,6 +126,8 @@ env:
     value: "marine-mobile-bff"
   - name: BffAssertion__AllowedClientIds__2
     value: "provider-portal-bff"
+  - name: BffAssertion__AllowedClientIds__3
+    value: "marine-web-bff"
   # marine-intelligence/02b — back to "none": the cluster cannot reach the owner's laptop (Ollama is local-only,
   # see appsettings.Development.json) and the marineintelligence-ai secret does not exist yet — with "anthropic"
   # the dev pod crash-loops by design (missing key fails fast, no silent fallback). Switch to "anthropic" after
