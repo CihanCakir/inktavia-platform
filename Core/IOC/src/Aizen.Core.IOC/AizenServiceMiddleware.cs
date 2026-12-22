@@ -2,7 +2,7 @@ using System.Reflection;
 using Autofac.Core;
 using Autofac.Core.Resolving.Pipeline;
 using FluentValidation;
-using ImpromptuInterface;
+using System.Runtime.CompilerServices;
 using Aizen.Core.Cache.Abstraction;
 using Aizen.Core.CQRS.Abstraction;
 using Aizen.Core.Data.Mongo.Repository;
@@ -15,16 +15,12 @@ namespace Aizen.Core.IOC;
 
 public class AizenServiceMiddleware : IResolveMiddleware
 {
-    // DeclaredOnly is required: AizenServiceDecorator<T> derives from DispatchProxy, which has its own static
-    // Create<T, TProxy>() — without DeclaredOnly, GetMethod would see two "Create" overloads (the inherited one
-    // and AizenServiceDecorator<T>.Create(TDecorated)) and throw AmbiguousMatchException. NonPublic is included
-    // to match the original helper's search scope.
-    private const BindingFlags StaticDeclaredFlags =
-        BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+    // Only cache activation plans, never the current scope or any resolved service.
+    private static readonly ConditionalWeakTable<Type, Func<object, object>> Plans = new();
 
     public PipelinePhase Phase => PipelinePhase.Activation;
 
-    private readonly Type[] serviceTypes =
+    private static readonly Type[] ServiceTypes =
     {
         typeof(IAizenUnitOfWork<>),
         typeof(IAizenUnitOfWork),
@@ -45,26 +41,26 @@ public class AizenServiceMiddleware : IResolveMiddleware
 
     public void Execute(ResolveRequestContext context, Action<ResolveRequestContext> next)
     {
-        // Before Activation
-
         next(context);
 
-        // After Activation
-
-        if (context.Service is TypedService service)
-        {
-            var serviceType = service.ServiceType;
-            if (serviceType.IsInterface &&
-                serviceTypes.Any(x => IsAssignableToGenericType(serviceType, x) || serviceType.IsAssignableTo(x)))
-            {
-                var decoratedServiceType = typeof(AizenServiceDecorator<>).MakeGenericType(serviceType);
-                var decoratedService = decoratedServiceType.GetMethod("Create", StaticDeclaredFlags)
-                    .Invoke(null, new[] {context.Instance});
-                var decoratedServiceAsInterface = Impromptu.DynamicActLike(decoratedService, serviceType);
-                context.Instance = decoratedServiceAsInterface;
-            }
-        }
+        if (context.Service is TypedService service && service.ServiceType.IsInterface)
+            context.Instance = Plans.GetValue(service.ServiceType, BuildPlan)(context.Instance!);
     }
+
+    private static Func<object, object> BuildPlan(Type type)
+    {
+        if (!ServiceTypes.Any(marker => IsAssignableToGenericType(type, marker) || type.IsAssignableTo(marker)))
+            return static instance => instance;
+
+        return typeof(AizenServiceMiddleware)
+            .GetMethod(nameof(Decorate), BindingFlags.Static | BindingFlags.NonPublic)!
+            .MakeGenericMethod(type)
+            .CreateDelegate<Func<object, object>>();
+    }
+
+    // DispatchProxy already implements T, including inherited interfaces.
+    private static object Decorate<T>(object instance) where T : class =>
+        AizenServiceDecorator<T>.Create((T)instance);
 
     private static bool IsAssignableToGenericType(Type givenType, Type genericType)
     {
@@ -79,7 +75,7 @@ public class AizenServiceMiddleware : IResolveMiddleware
         if (givenType.IsGenericType && givenType.GetGenericTypeDefinition() == genericType)
             return true;
 
-        Type baseType = givenType.BaseType;
+        Type? baseType = givenType.BaseType;
         if (baseType == null) return false;
 
         return IsAssignableToGenericType(baseType, genericType);

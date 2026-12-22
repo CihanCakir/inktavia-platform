@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <ProjectReference Include="../../../IOC/src/Aizen.Core.IOC/Aizen.Core.IOC.csproj" />
   </ItemGroup>
 
   <ItemGroup>
