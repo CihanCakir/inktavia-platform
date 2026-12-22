@@ -12,6 +12,7 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddNotificationRepository(this IServiceCollection services)
     {
+        services.AddScoped<INotificationDispatchLookup,     NotificationDispatchLookup>();
         services.AddScoped<INotificationRepository,         NotificationRepository>();
         services.AddScoped<INotificationTemplateRepository, NotificationTemplateRepository>();
         services.AddScoped<INotificationTemplateContentRepository, NotificationTemplateContentRepository>();
