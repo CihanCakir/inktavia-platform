@@ -17,4 +17,7 @@
     <ProjectReference Include="../../../ServiceRequest/src/Aizen.Modules.ServiceRequest.Abstraction/Aizen.Modules.ServiceRequest.Abstraction.csproj" />
     <ProjectReference Include="../../../Messaging/src/Aizen.Modules.Messaging.Abstraction/Aizen.Modules.Messaging.Abstraction.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Aizen.Modules.Notification.Application.UnitTests" />
+  </ItemGroup>
 </Project>
