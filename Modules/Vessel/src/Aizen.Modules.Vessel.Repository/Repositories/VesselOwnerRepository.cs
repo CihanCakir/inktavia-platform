@@ -25,6 +25,11 @@ public sealed class VesselOwnerRepository : IVesselOwnerRepository
     public Task<VesselOwnerEntity?> GetPrimaryOwnerAsync(long vesselId, CancellationToken ct = default)
         => _db.VesselOwners.FirstOrDefaultAsync(x => x.VesselId == vesselId && x.IsPrimary, ct);
 
+    // A pending invitation can be enabled. Both flags must allow the selection.
+    public Task<bool> IsActiveOwnerAsync(long vesselId, long userId, CancellationToken ct = default)
+        => _db.VesselOwners.AnyAsync(x => x.VesselId == vesselId && x.UserId == userId
+            && x.IsActive && x.OwnershipStatus == VesselOwnershipStatus.Active, ct);
+
     public Task<bool> UserHasRoleAsync(long vesselId, long userId, VesselOwnershipRole role, CancellationToken ct = default)
         => _db.VesselOwners.AnyAsync(x => x.VesselId == vesselId && x.UserId == userId && x.Role == role, ct);
 

@@ -1,6 +1,7 @@
 using Aizen.Core.CQRS.Abstraction;
 using Aizen.Core.Infrastructure.Api;
 using Aizen.Modules.Vessel.Abstraction.Enum;
+using Aizen.Modules.Vessel.Domain.Interface.Service;
 using Aizen.Modules.Vessel.Abstraction.Request.Vessel;
 using Aizen.Modules.Vessel.Abstraction.Response.Vessel;
 using Aizen.Modules.Vessel.Application.Command.Vessel;
@@ -75,6 +76,17 @@ public sealed class VesselController : AizenWebApiController
     {
         var result = await _cqrs.ProcessAsync<GetVesselByCodeResponse>(new GetVesselByCodeQuery(vesselCode), ct);
         return SetResponse(result);
+    }
+
+    // A caller may own more than one page of vessels. Never use a cached page as an access list.
+    [HttpGet("current-user/{vesselId:long}/ownership")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType(typeof(CurrentVesselOwnershipResponse), StatusCodes.Status200OK)]
+    public async Task<AizenApiResponse<CurrentVesselOwnershipResponse>> GetCurrentOwnership(
+        [FromRoute] long vesselId, [FromServices] IVesselAccessService access, CancellationToken ct)
+    {
+        var owned = await access.IsActiveOwnerAsync(vesselId, CurrentUserId, ct);
+        return SetResponse(new CurrentVesselOwnershipResponse(owned));
     }
 
     [HttpGet("current-user")]

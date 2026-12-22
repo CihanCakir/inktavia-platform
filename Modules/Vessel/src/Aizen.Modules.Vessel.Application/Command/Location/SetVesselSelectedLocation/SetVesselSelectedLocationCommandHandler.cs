@@ -32,7 +32,9 @@ public sealed class SetVesselSelectedLocationCommandHandler : AizenCommandHandle
     public override async Task<SetVesselSelectedLocationResponse?> Handle(SetVesselSelectedLocationCommand request, CancellationToken cancellationToken)
     {
         var currentUserId = _info.UserInfoAccessor.UserInfo.UserId;
-        await _accessService.EnsureCanEditAsync(request.VesselId, currentUserId, cancellationToken);
+        // Recheck at write time even when the mobile BFF already verified membership.
+        if (!await _accessService.IsActiveOwnerAsync(request.VesselId, currentUserId, cancellationToken))
+            throw new UnauthorizedAccessException("You do not have permission to edit this vessel.");
 
         var vessel = await _vesselRepository.GetByIdAsync(request.VesselId, cancellationToken)
             ?? throw new KeyNotFoundException($"Vessel {request.VesselId} not found.");

@@ -3,6 +3,8 @@ using Aizen.Modules.Vessel.Application.Query.Vessel.GetVesselAgentContext;
 using Aizen.Modules.Vessel.Application.Query.Vessel.GetVesselOwnership;
 using Aizen.Modules.Vessel.Domain.Entities.Vessel;
 using Aizen.Modules.Vessel.Repository.Persistence;
+using Aizen.Modules.Vessel.Repository.Repositories;
+using Aizen.Modules.Vessel.Repository.Service;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,6 +31,32 @@ public sealed class GetVesselOwnershipQueryHandlerTests
             registrationNumber: "REG-1", mmsiNumber: "123", imoNumber: "456", callSign: "CS1",
             homeCountryCode: "TR", homeCityCode: "IST", homeDistrictCode: null, homeMarinaName: "Marina A",
             visibility: VesselVisibility.Private);
+
+    [Fact]
+    public async Task SelectedLocation_RequiresTheCurrentOwnersActiveMembership()
+    {
+        await using var db = NewDb();
+        var vessel = NewVessel();
+        db.Vessels.Add(vessel);
+        await db.SaveChangesAsync();
+        var owner = VesselOwnerEntity.Create(vessel.Id, UserId, null, VesselOwnershipRole.CoOwner, false);
+        db.VesselOwners.Add(owner);
+        await db.SaveChangesAsync();
+        var access = new VesselAccessService(new VesselOwnerRepository(db));
+
+        owner.IsActive.Should().BeTrue();
+        (await access.IsActiveOwnerAsync(vessel.Id, UserId)).Should().BeFalse("the invitation is pending");
+        owner.Accept();
+        await db.SaveChangesAsync();
+        (await access.IsActiveOwnerAsync(vessel.Id, UserId)).Should().BeTrue();
+        (await access.IsActiveOwnerAsync(vessel.Id, UserId + 1)).Should().BeFalse();
+        (await access.IsActiveOwnerAsync(vessel.Id + 1, UserId)).Should().BeFalse();
+        (await access.IsActiveOwnerAsync(vessel.Id, 0)).Should().BeFalse();
+
+        owner.Remove();
+        await db.SaveChangesAsync();
+        (await access.IsActiveOwnerAsync(vessel.Id, UserId)).Should().BeFalse();
+    }
 
     public static IEnumerable<object[]> RoleAndStatusCombinations()
     {

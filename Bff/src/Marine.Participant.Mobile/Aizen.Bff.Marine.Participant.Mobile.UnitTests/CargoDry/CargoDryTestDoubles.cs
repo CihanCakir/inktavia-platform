@@ -77,6 +77,9 @@ internal sealed class FakeVesselRemoteCall : IVesselRemoteCall
     private readonly long[] _ownedVesselIds;
     public FakeVesselRemoteCall(params long[] ownedVesselIds) => _ownedVesselIds = ownedVesselIds;
 
+    public Task<AizenApiResponse<CurrentVesselOwnershipResponse>> GetCurrentOwnership(long vesselId)
+        => throw new NotImplementedException();
+
     public Task<AizenApiResponse<GetUserVesselsResponse>> GetUserVessels(int pageIndex = 0, int pageSize = 100)
     {
         var items = _ownedVesselIds.Select(id => new VesselListItemDto { Id = id, Name = $"Vessel {id}" }).ToList();

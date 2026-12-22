@@ -14,6 +14,11 @@ public sealed class VesselAccessService : IVesselAccessService
         _ownerRepository = ownerRepository;
     }
 
+    public Task<bool> IsActiveOwnerAsync(long vesselId, long userId, CancellationToken ct = default)
+        => vesselId <= 0 || userId <= 0
+            ? Task.FromResult(false)
+            : _ownerRepository.IsActiveOwnerAsync(vesselId, userId, ct);
+
     public async Task<bool> UserHasAccessAsync(long vesselId, long userId, CancellationToken ct = default)
     {
         var owner = await _ownerRepository.GetByVesselAndUserAsync(vesselId, userId, ct);

@@ -24,6 +24,9 @@ namespace Aizen.Bff.Marine.Participant.Mobile.Application.Common.RemoteClients;
 /// </summary>
 public interface IVesselRemoteCall : IAizenRemoteCall
 {
+    [AizenRemoteCallGet("/api/v1/vessels/current-user/{vesselId}/ownership")]
+    Task<AizenApiResponse<CurrentVesselOwnershipResponse>> GetCurrentOwnership(long vesselId);
+
     [AizenRemoteCallGet("/api/v1/vessels/current-user")]
     Task<AizenApiResponse<GetUserVesselsResponse>> GetUserVessels(
         [Refit.Query] int pageIndex = 0, [Refit.Query] int pageSize = 100);
