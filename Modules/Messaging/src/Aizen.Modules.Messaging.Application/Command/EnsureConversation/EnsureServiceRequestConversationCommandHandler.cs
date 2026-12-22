@@ -40,12 +40,9 @@ public sealed class EnsureServiceRequestConversationCommandHandler
     {
         var srId = request.ServiceRequestId;
 
-        // Fast path: the conversation already exists → return it untouched (participants NOT re-resolved).
-        var existing = await _db.Conversations.AsNoTracking().FirstOrDefaultAsync(
-            c => c.ContextType == MessagingContextType.ServiceRequest && c.ContextId == srId && !c.IsDeleted,
-            cancellationToken);
+        var existing = await FindAndEnsureProviderAsync(srId, cancellationToken);
         if (existing is not null)
-            return new EnsureConversationByContextResponse { ConversationId = existing.Id, Created = false };
+            return existing;
 
         // Resolve participants server-side from the SR schema (owner always; accepted provider iff one exists yet).
         var (ownerUserId, title) = await ReadServiceRequestAsync(srId, cancellationToken);
@@ -81,12 +78,28 @@ public sealed class EnsureServiceRequestConversationCommandHandler
         {
             // A concurrent first-message created it first — the WC0 unique index rejected this insert. Re-read the winner.
             _db.ChangeTracker.Clear();
-            var raced = await _db.Conversations.AsNoTracking().FirstOrDefaultAsync(
-                c => c.ContextType == MessagingContextType.ServiceRequest && c.ContextId == srId, cancellationToken);
-            _logger.LogDebug("[WC4a ensure] unique-violation for SR {SrId} → returning existing conv {ConvId}",
-                srId, raced?.Id);
-            return new EnsureConversationByContextResponse { ConversationId = raced?.Id ?? 0, Created = false };
+            var raced = await FindAndEnsureProviderAsync(srId, cancellationToken);
+            return raced ?? new EnsureConversationByContextResponse { ConversationId = 0, Created = false };
         }
+    }
+
+    private async Task<EnsureConversationByContextResponse?> FindAndEnsureProviderAsync(long srId, CancellationToken ct)
+    {
+        var conversation = await _db.Conversations.Include(c => c.Participants).FirstOrDefaultAsync(
+            c => c.ContextType == MessagingContextType.ServiceRequest && c.ContextId == srId && !c.IsDeleted, ct);
+        if (conversation is null) return null;
+
+        // OFFER_ACCEPTED can be consumed before the offer transaction commits. Resolve again on send.
+        var providerId = await ReadAcceptedProviderUserIdAsync(srId, ct);
+        if (providerId is > 0 && conversation.Participants.All(p => p.UserId != providerId.Value))
+        {
+            var name = await _names.ResolveOneAsync(providerId.Value, ct) ?? "Provider";
+            conversation.AddParticipant(ConversationParticipantEntity.Create(
+                conversation.Id, providerId.Value, name, MessagingParticipantRole.Provider));
+            await _db.SaveChangesAsync(ct);
+        }
+
+        return new EnsureConversationByContextResponse { ConversationId = conversation.Id, Created = false };
     }
 
     private static bool IsUniqueViolation(DbUpdateException ex)
