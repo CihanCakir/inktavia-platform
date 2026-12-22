@@ -46,18 +46,26 @@ public sealed class InMemoryAiSpendStore : IAiSpendStore
     }
 }
 
-/// <summary>Daily (UTC), per-user daily and per-run limits from <see cref="BudgetOptions"/>.</summary>
+/// <summary>
+/// Daily (UTC), monthly (UTC), per-user daily and per-run limits from <see cref="BudgetOptions"/>. Logs a warning
+/// once per limit and period when spend passes <see cref="BudgetOptions.WarnAtRatio"/> (MI-COST-01).
+/// </summary>
 public sealed class AiBudgetGuard : IAiBudgetGuard
 {
     private readonly IAiSpendStore _store;
     private readonly TimeProvider _clock;
     private readonly BudgetOptions _options;
+    private readonly ILogger<AiBudgetGuard>? _logger;
+    private readonly ConcurrentDictionary<string, byte> _warned = new(StringComparer.Ordinal);
 
-    public AiBudgetGuard(IAiSpendStore store, TimeProvider clock, IOptions<AizenAiOptions> options)
+    public AiBudgetGuard(IAiSpendStore store, TimeProvider clock, IOptions<AizenAiOptions> options, ILogger<AiBudgetGuard>? logger = null)
     {
         _store = store;
         _clock = clock;
         _options = options.Value.Budget;
+        _logger = logger;
+        if (_options.WarnAtRatio is { } ratio && (ratio <= 0 || ratio > 1))
+            throw new ArgumentOutOfRangeException(nameof(options), "AizenAI:Budget:WarnAtRatio must be in (0, 1].");
     }
 
     public async Task<AiBudgetDecision> CheckAsync(AiUsageScope scope, CancellationToken cancellationToken)
@@ -66,9 +74,22 @@ public sealed class AiBudgetGuard : IAiBudgetGuard
         {
             var spent = await _store.GetAsync(key, cancellationToken);
             if (spent >= limit) return new AiBudgetDecision(false, name, spent, limit);
+            Warn(name, key, spent, limit);
         }
 
         return AiBudgetDecision.Allow;
+    }
+
+    /// <summary>Limits whose warning threshold was crossed in this process, for tests and diagnostics.</summary>
+    public IReadOnlyCollection<string> WarnedKeys => _warned.Keys.ToList();
+
+    private void Warn(string name, string key, decimal spent, decimal limit)
+    {
+        if (_options.WarnAtRatio is not { } ratio || limit <= 0 || spent < limit * ratio) return;
+        if (!_warned.TryAdd(key, 0)) return;
+        _logger?.LogWarning(
+            "AI budget limit {LimitName} at {Percent}%: spent {SpentUsd} of {LimitUsd} USD ({LimitKey})",
+            name, decimal.Round(spent / limit * 100m, 1), spent, limit, key);
     }
 
     public async Task AddSpendAsync(AiUsageScope scope, decimal usd, CancellationToken cancellationToken)
@@ -82,6 +103,7 @@ public sealed class AiBudgetGuard : IAiBudgetGuard
     {
         var day = Day();
         if (_options.DailyLimitUsd is { } daily) yield return ("daily", $"ai-spend:daily:{day}", daily);
+        if (_options.MonthlyLimitUsd is { } monthly) yield return ("monthly", $"ai-spend:monthly:{Month()}", monthly);
         if (_options.PerUserDailyLimitUsd is { } user && scope.UserId is { } userId)
             yield return ("user-daily", $"ai-spend:user:{userId}:{day}", user);
         if (_options.PerRunLimitUsd is { } run && !string.IsNullOrEmpty(scope.RunId))
@@ -92,11 +114,14 @@ public sealed class AiBudgetGuard : IAiBudgetGuard
     {
         var day = Day();
         yield return $"ai-spend:daily:{day}";
+        yield return $"ai-spend:monthly:{Month()}";
         if (scope.UserId is { } userId) yield return $"ai-spend:user:{userId}:{day}";
         if (!string.IsNullOrEmpty(scope.RunId)) yield return $"ai-spend:run:{scope.RunId}";
     }
 
     private string Day() => _clock.GetUtcNow().UtcDateTime.ToString("yyyyMMdd");
+
+    private string Month() => _clock.GetUtcNow().UtcDateTime.ToString("yyyyMM");
 }
 
 /// <summary>Writes invocation records to the log (and so to ELK/APM). Holds no prompt or answer text.</summary>
