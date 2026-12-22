@@ -93,9 +93,8 @@ public sealed class CreateServiceRequestCommandHandler : AizenCommandHandler<Cre
         if (!string.IsNullOrWhiteSpace(req.LocationCityCode))
         {
             var countryCode = req.LocationCountryCode ?? "TR";
-            var cityResult = await _referenceData.GetCity(countryCode, req.LocationCityCode);
-            if (cityResult.Body is null || !cityResult.Body.IsActive)
-                throw new AizenBusinessException($"Location city code '{req.LocationCityCode}' is not a recognised ReferenceData city.");
+            if (isCargoSupply || request.ValidatedLocation != (countryCode, req.LocationCityCode))
+                await CreateCityPreflight.ValidateAsync(_referenceData, countryCode, req.LocationCityCode);
         }
 
         request.Timing?.EndValidation();

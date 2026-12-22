@@ -33,6 +33,10 @@ builder.Services.AddAizenInfoAccessor(builder.Configuration);
 
 builder.Services.AddServiceRequestRepository();
 builder.Services.AddServiceRequestServices();
+builder.Services.AddScoped<MediatR.IPipelineBehavior<
+    Aizen.Modules.ServiceRequest.Application.Command.ServiceRequest.CreateServiceRequestCommand,
+    Aizen.Modules.ServiceRequest.Abstraction.Response.ServiceRequest.CreateServiceRequestResponse>,
+    Aizen.Modules.ServiceRequest.Application.Command.ServiceRequest.CreateCityPreflight>();
 
 // BE_WC4b — the WriteCutover flag machinery is gone (Phase-4 complete): the SR module no longer writes sr.Messages
 // chat/System rows; the Messaging store is the sole producer, unconditionally.
