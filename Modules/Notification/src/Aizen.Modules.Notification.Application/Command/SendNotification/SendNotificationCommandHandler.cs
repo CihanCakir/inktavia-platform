@@ -21,8 +21,7 @@ public sealed class SendNotificationCommandHandler
     public override bool IsTransactional => false;
 
     private readonly INotificationRepository           _notificationRepository;
-    private readonly INotificationTemplateRepository   _templateRepository;
-    private readonly INotificationPreferenceRepository _preferenceRepository;
+    private readonly INotificationDispatchLookup       _dispatchLookup;
     private readonly INotificationDispatcher           _dispatcher;
     private readonly ITemplateRenderer                 _renderer;
     private readonly ILocaleResolver                   _localeResolver;
@@ -32,8 +31,7 @@ public sealed class SendNotificationCommandHandler
 
     public SendNotificationCommandHandler(
         INotificationRepository notificationRepository,
-        INotificationTemplateRepository templateRepository,
-        INotificationPreferenceRepository preferenceRepository,
+        INotificationDispatchLookup dispatchLookup,
         INotificationDispatcher dispatcher,
         ITemplateRenderer renderer,
         ILocaleResolver localeResolver,
@@ -42,8 +40,7 @@ public sealed class SendNotificationCommandHandler
         ILogger<SendNotificationCommandHandler> logger)
     {
         _notificationRepository = notificationRepository;
-        _templateRepository     = templateRepository;
-        _preferenceRepository   = preferenceRepository;
+        _dispatchLookup         = dispatchLookup;
         _dispatcher             = dispatcher;
         _renderer               = renderer;
         _localeResolver         = localeResolver;
@@ -55,8 +52,8 @@ public sealed class SendNotificationCommandHandler
     public override async Task<SendNotificationResponse?> Handle(
         SendNotificationCommand request, CancellationToken cancellationToken)
     {
-        var template = await _templateRepository
-            .GetActiveByTypeAndChannelAsync(request.Type, request.Channel, cancellationToken);
+        var template = await _dispatchLookup.FindAsync(
+            request.Type, request.Channel, request.RecipientUserId, cancellationToken);
 
         if (template is null)
         {
@@ -71,12 +68,7 @@ public sealed class SendNotificationCommandHandler
         if (request.Channel == NotificationChannel.Email)
         {
             var emailCategory = NotificationCategoryMap.Resolve(request.Type);
-            var prefs = await _preferenceRepository.GetByUserAsync(request.RecipientUserId, cancellationToken);
-            var storedEmail = prefs
-                .Where(p => p.Category == emailCategory && p.Channel == NotificationChannel.Email)
-                .Select(p => (bool?)p.Enabled)
-                .FirstOrDefault();
-            if (!NotificationPreferencePolicy.Resolve(emailCategory, NotificationChannel.Email, storedEmail))
+            if (!NotificationPreferencePolicy.Resolve(emailCategory, NotificationChannel.Email, template.EmailEnabled))
             {
                 // Warning, not Information: dev/prod run at Warning+, so an Information line is invisible exactly when
                 // a muted-email skip is what you're hunting. Volume is low (per-notification, not per-request).

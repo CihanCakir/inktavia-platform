@@ -28,4 +28,11 @@
     </PackageReference>
   </ItemGroup>
 
+  <!-- The Linux image uses the shared ASP.NET runtime. Precompile at publish
+       time so the first concurrent requests do less work in the JIT. -->
+  <PropertyGroup Condition="'$(_IsPublishing)' == 'true' and '$(Configuration)' == 'Release' and ('$(RuntimeIdentifier)' == 'linux-x64' or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Linux'))))">
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishSelfContained>false</PublishSelfContained>
+  </PropertyGroup>
+
 </Project>
