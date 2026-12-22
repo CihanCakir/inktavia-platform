@@ -16,6 +16,9 @@ public static class DependencyInjection
     public static IServiceCollection AddServiceRequestRepository(
         this IServiceCollection services)
     {
+        services.AddScoped<DatabaseStages>();
+        services.ConfigureDbContext<ServiceRequestDbContext>((sp, options) =>
+            options.AddInterceptors(sp.GetRequiredService<DatabaseStages>().Interceptors()));
         services.AddScoped<IServiceRequestRepository, ServiceRequestRepository>();
         services.AddScoped<IServiceRequestOfferRepository, ServiceRequestOfferRepository>();
         services.AddScoped<IServiceChangeOrderRepository, ServiceChangeOrderRepository>();   // BE-S11b

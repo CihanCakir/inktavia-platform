@@ -21,6 +21,7 @@ using Aizen.Modules.ServiceRequest.Application.Query.ServiceRequest;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using Aizen.Modules.ServiceRequest.Repository.Persistence;
 
 namespace Aizen.Modules.ServiceRequest.Controller.V1.ServiceRequest;
 
@@ -32,16 +33,18 @@ namespace Aizen.Modules.ServiceRequest.Controller.V1.ServiceRequest;
 public sealed class ServiceRequestController : AizenWebApiController
 {
     private readonly IAizenCQRSProcessor _cqrs;
+    private readonly DatabaseStages _database;
     private readonly IAizenInfoAccessor _info;
     private readonly ILogger<ServiceRequestController> _logger;
 
     public ServiceRequestController(IHttpContextAccessor httpContextAccessor, IAizenCQRSProcessor cqrs, IAizenInfoAccessor info,
-        ILogger<ServiceRequestController> logger)
+        ILogger<ServiceRequestController> logger, DatabaseStages database)
         : base(httpContextAccessor)
     {
         _cqrs = cqrs;
         _info = info;
         _logger = logger;
+        _database = database;
     }
 
     // Owner id resolution — prefer the asserted identity that a trusted BFF supplies via the
@@ -70,7 +73,7 @@ public sealed class ServiceRequestController : AizenWebApiController
         var timing = new WriteTiming();
         var result = await _cqrs.ProcessAsync<CreateServiceRequestResponse>(
             new CreateServiceRequestCommand(req) { Timing = timing }, ct);
-        timing.Report(_logger, "Create");
+        timing.Report(_logger, "Create", _database);
         return SetResponse(result);
     }
 
@@ -195,7 +198,7 @@ public sealed class ServiceRequestController : AizenWebApiController
         var timing = new WriteTiming();
         var result = await _cqrs.ProcessAsync<UpdateServiceRequestResponse>(
             new PublishServiceRequestCommand(serviceRequestId) { Timing = timing }, ct);
-        timing.Report(_logger, "Publish");
+        timing.Report(_logger, "Publish", _database);
         return SetResponse(result);
     }
 
