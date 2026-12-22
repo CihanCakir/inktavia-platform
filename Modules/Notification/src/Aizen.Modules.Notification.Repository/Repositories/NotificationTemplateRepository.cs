@@ -17,7 +17,7 @@ public sealed class NotificationTemplateRepository : INotificationTemplateReposi
 
     public Task<NotificationTemplateEntity?> GetActiveByTypeAndChannelAsync(
         NotificationType type, NotificationChannel channel, CancellationToken ct)
-        => _db.NotificationTemplates.FirstOrDefaultAsync(
+        => _db.NotificationTemplates.AsNoTracking().FirstOrDefaultAsync(
             x => x.Type == type && x.Channel == channel && x.IsActive, ct);
 
     public Task<List<NotificationTemplateEntity>> GetAllAsync(CancellationToken ct)

@@ -13,7 +13,7 @@ public sealed class NotificationPreferenceRepository : INotificationPreferenceRe
     public NotificationPreferenceRepository(NotificationDbContext db) => _db = db;
 
     public Task<List<NotificationPreferenceEntity>> GetByUserAsync(long userId, CancellationToken ct)
-        => _db.NotificationPreferences.Where(x => x.UserId == userId).ToListAsync(ct);
+        => _db.NotificationPreferences.AsNoTracking().Where(x => x.UserId == userId).ToListAsync(ct);
 
     public async Task UpsertAsync(
         long userId, NotificationCategory category, NotificationChannel channel, bool enabled, CancellationToken ct)

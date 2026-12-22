@@ -12,7 +12,7 @@ public sealed class EmailLayoutRepository : IEmailLayoutRepository
     public EmailLayoutRepository(NotificationDbContext db) => _db = db;
 
     public Task<EmailLayoutEntity?> GetActiveByCodeAsync(string code, CancellationToken ct)
-        => _db.EmailLayouts.FirstOrDefaultAsync(x => x.Code == code.ToUpperInvariant() && x.IsActive, ct);
+        => _db.EmailLayouts.AsNoTracking().FirstOrDefaultAsync(x => x.Code == code.ToUpperInvariant() && x.IsActive, ct);
 
     public async Task AddAsync(EmailLayoutEntity entity, CancellationToken ct)
     {

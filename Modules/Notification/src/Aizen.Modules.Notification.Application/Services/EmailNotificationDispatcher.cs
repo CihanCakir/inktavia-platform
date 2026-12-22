@@ -4,6 +4,7 @@ using Aizen.Modules.Notification.Domain.Interface.Repository;
 using Aizen.Modules.Notification.Domain.Interface.Service;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using System.Text.Json;
 
 namespace Aizen.Modules.Notification.Application.Services;
 
@@ -90,21 +91,36 @@ public sealed class EmailNotificationDispatcher : INotificationDispatcher
         return closeBody >= 0 ? body.Insert(closeBody, snippet) : body + snippet;
     }
 
+    // Only the original string-map format (OTP, CargoDry) can supply an address.
+    // Numeric SR identifiers are normal input, not deserialization failures.
+    private static string? MetadataAddress(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
+
+            string? address = null;
+            foreach (var field in document.RootElement.EnumerateObject())
+            {
+                if (field.Value.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+                    return null;
+                if (field.NameEquals("recipientEmail"))
+                    address = field.Value.GetString();
+            }
+            return address;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     public async Task DispatchAsync(NotificationEntity notification, CancellationToken ct)
     {
-        // The recipient email may be supplied in MetadataJson as {"recipientEmail":"..."} (e.g. OTP / CargoDry flows
-        // that already hold it). For all-string metadata that path is used; SR/offer metadata is numeric and won't
-        // parse here (swallowed) → we resolve below.
-        string? recipientEmail = null;
-        if (!string.IsNullOrWhiteSpace(notification.MetadataJson))
-        {
-            try
-            {
-                var metadata = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(notification.MetadataJson);
-                metadata?.TryGetValue("recipientEmail", out recipientEmail);
-            }
-            catch { /* metadata is not in expected format, skip */ }
-        }
+        var recipientEmail = MetadataAddress(notification.MetadataJson);
 
         // BE_NF2 — no email in metadata → resolve it from the recipient's profile id. Owner-facing rows are filed under
         // the participant profile id (NF1b) and provider-facing rows under the provider (organizer) profile id — both
