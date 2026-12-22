@@ -15,9 +15,6 @@ namespace Aizen.Bff.Marine.Participant.Mobile.Application.Vessel;
 public sealed class SetMobileVesselSelectedLocationCommandHandler
     : AizenCommandHandler<SetMobileVesselSelectedLocationCommand, MobileSelectedLocationDto>
 {
-    private const int OwnedPageIndex = 0;
-    private const int OwnedPageSize = 20;
-
     private readonly IParticipantProfileResolver _resolver;
     private readonly IVesselRemoteCall _vessel;
     private readonly IReferenceDataRemoteCall _referenceData;
@@ -43,9 +40,8 @@ public sealed class SetMobileVesselSelectedLocationCommandHandler
         if (resolvedProfileId is not > 0)
             throw new AizenBusinessException("No participant profile is linked to this account yet.");
 
-        var ownedResp = await _vessel.GetUserVessels(OwnedPageIndex, OwnedPageSize);
-        var owns = ownedResp?.Body?.Vessels?.Items?.Any(v => v.Id == request.VesselId) ?? false;
-        if (!owns)
+        var ownership = await _vessel.GetCurrentOwnership(request.VesselId);
+        if (ownership is not { Header.IsSuccess: true, Body.IsActiveOwner: true })
             throw new AizenBusinessException("Vessel not found.");
 
         var moduleRequest = new SetVesselSelectedLocationRequest
@@ -59,8 +55,9 @@ public sealed class SetMobileVesselSelectedLocationCommandHandler
         // supplied win; otherwise fall back to the marina's own position.
         if (payload.MarinaId is > 0)
         {
-            var marina = (await _referenceData.GetMarinaById(payload.MarinaId.Value))?.Body
-                ?? throw new AizenBusinessException("Marina not found.");
+            var lookup = await _referenceData.GetMarinaById(payload.MarinaId.Value);
+            if (lookup is not { Header.IsSuccess: true, Body: { } marina } || marina.Id != payload.MarinaId)
+                throw new AizenBusinessException("Marina not found.");
 
             moduleRequest.MarinaId = marina.Id;
             moduleRequest.MarinaName = marina.Name;
@@ -69,7 +66,11 @@ public sealed class SetMobileVesselSelectedLocationCommandHandler
         }
 
         var resp = await _vessel.SetVesselSelectedLocation(request.VesselId, moduleRequest);
-        var sel = resp?.Body?.SelectedLocation;
+        if (resp is not { Header.IsSuccess: true, Body: not null })
+            throw new AizenBusinessException("Vessel location could not be updated.");
+        var sel = resp.Body.SelectedLocation;
+        if (moduleRequest.MarinaId.HasValue && sel?.MarinaId != moduleRequest.MarinaId)
+            throw new AizenBusinessException("Vessel location could not be verified.");
         if (sel is null)
             return null; // cleared
 
