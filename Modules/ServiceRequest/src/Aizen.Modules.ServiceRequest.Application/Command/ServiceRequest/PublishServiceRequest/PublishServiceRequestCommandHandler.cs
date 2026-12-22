@@ -38,6 +38,7 @@ public sealed class PublishServiceRequestCommandHandler : AizenCommandHandler<Pu
 
     public override async Task<UpdateServiceRequestResponse?> Handle(PublishServiceRequestCommand request, CancellationToken cancellationToken)
     {
+        request.Timing?.EnterHandler();
         var entity = await _repository.GetByIdAsync(request.ServiceRequestId, cancellationToken)
             ?? throw new InvalidOperationException($"ServiceRequest {request.ServiceRequestId} not found.");
 
@@ -49,6 +50,7 @@ public sealed class PublishServiceRequestCommandHandler : AizenCommandHandler<Pu
                 throw new AizenBusinessException($"Location city code '{entity.LocationCityCode}' is not a recognised ReferenceData city.");
         }
 
+        request.Timing?.EndValidation();
         var prevStatus = entity.Status;
         entity.Publish();
         var currentUserId = _info.UserInfoAccessor.UserInfo.UserId;
@@ -77,6 +79,7 @@ public sealed class PublishServiceRequestCommandHandler : AizenCommandHandler<Pu
             RequestedStartDate = entity.RequestedStartDate,
         }, cancellationToken);
 
+        request.Timing?.EndHandler();
         return new UpdateServiceRequestResponse(entity.ToDto());
     }
 }

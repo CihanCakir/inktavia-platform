@@ -8,5 +8,8 @@ namespace Aizen.Modules.ServiceRequest.Application.Command.ServiceRequest;
 public sealed class CreateServiceRequestCommand : AizenCommand<CreateServiceRequestResponse>
 {
     public CreateServiceRequestRequest Request { get; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public WriteTiming? Timing { get; init; }
+
     public CreateServiceRequestCommand(CreateServiceRequestRequest request) => Request = request;
 }
