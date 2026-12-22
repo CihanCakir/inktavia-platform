@@ -59,7 +59,7 @@ public interface IServiceRequestRemoteCall : IAizenRemoteCall
         long serviceRequestId, [AizenRemoteCallBody] UpdateServiceRequestRequest request);
 
     // Cancel with the N-E structured reason + optional note (owner-gated module-side).
-    [AizenRemoteCallPatch("/api/v1/service-requests/{serviceRequestId}/cancel")]
+    [AizenRemoteCallPatch("/api/v1/service-requests/my/{serviceRequestId}/cancel")]
     Task<AizenApiResponse<CancelServiceRequestResponse>> Cancel(
         long serviceRequestId, [AizenRemoteCallBody] CancelServiceRequestRequest request);
 
