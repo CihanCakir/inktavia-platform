@@ -95,9 +95,7 @@ public sealed class TemplateRenderer : ITemplateRenderer
         var published = source.Contents;
 
         // Fallback zinciri: istenen locale → 'en' → ilk Published. Bir locale içinde en yüksek Version seçilir.
-        var content = Select(published, normalizedLocale)
-                      ?? Select(published, DefaultLocale)
-                      ?? published.OrderByDescending(c => c.Version).ThenByDescending(c => c.Id).First();
+        var content = Select(published, normalizedLocale);
 
         // Eksik değişkenleri tüm alanlar boyunca topla, sonra tek net hata ver. `vars` parametresi ile aynı fonksiyon
         // hem ham hem HTML-escape'li değer sözlüğüyle çağrılabilir (email gövdesi için escape'li).
@@ -179,12 +177,25 @@ public sealed class TemplateRenderer : ITemplateRenderer
         return encoded;
     }
 
-    // Bir locale için en yüksek Version'lı Published içeriği seçer (yoksa null).
-    private static NotificationTemplateContentEntity? Select(
-        List<NotificationTemplateContentEntity> published, string locale)
-        => published
-            .Where(c => string.Equals(c.Locale, locale, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(c => c.Version)
-            .ThenByDescending(c => c.Id)
-            .FirstOrDefault();
+    // Same priority as the former three ordered lookups, with no per-recipient sorting.
+    private static NotificationTemplateContentEntity Select(List<NotificationTemplateContentEntity> published, string locale)
+    {
+        int Rank(NotificationTemplateContentEntity row) =>
+            string.Equals(row.Locale, locale, StringComparison.OrdinalIgnoreCase) ? 2 :
+            string.Equals(row.Locale, DefaultLocale, StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+
+        var best = published[0]; // Empty lists are rejected before caching.
+        var rank = Rank(best);
+        for (var i = 1; i < published.Count; i++)
+        {
+            var candidate = published[i];
+            var candidateRank = Rank(candidate);
+            if (candidateRank < rank) continue;
+            if (candidateRank == rank && (candidate.Version < best.Version ||
+                (candidate.Version == best.Version && candidate.Id <= best.Id))) continue;
+            best = candidate;
+            rank = candidateRank;
+        }
+        return best;
+    }
 }

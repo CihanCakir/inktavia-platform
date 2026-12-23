@@ -21,27 +21,18 @@ public sealed class TemplateInterpolator : ITemplateInterpolator
         IReadOnlyDictionary<string, string> variables,
         out IReadOnlyList<string> missingKeys)
     {
-        // Önce eksik anahtarları topla (distinct, ilk-görülme sırasını koru) — sonra ancak hepsi mevcutsa render et.
+        // One regex pass. A partial result is never returned when a key is absent.
         List<string>? missing = null;
-        foreach (Match m in _placeholder.Matches(template))
+        var rendered = _placeholder.Replace(template, match =>
         {
-            var key = m.Groups[1].Value;
-            if (!variables.ContainsKey(key))
-            {
-                missing ??= new List<string>();
-                if (!missing.Contains(key))
-                    missing.Add(key);
-            }
-        }
-
-        if (missing is { Count: > 0 })
-        {
-            missingKeys = missing;
-            return null;
-        }
-
-        missingKeys = Array.Empty<string>();
-        return _placeholder.Replace(template, match => variables[match.Groups[1].Value]);
+            var key = match.Groups[1].Value;
+            if (variables.TryGetValue(key, out var value)) return value;
+            missing ??= new List<string>();
+            if (!missing.Contains(key)) missing.Add(key);
+            return string.Empty;
+        });
+        missingKeys = missing ?? (IReadOnlyList<string>)Array.Empty<string>();
+        return missing is null ? rendered : null;
     }
 
     public IReadOnlyList<string> ExtractPlaceholders(string? template)
