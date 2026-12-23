@@ -78,4 +78,27 @@ public sealed class PublishCityTests
         }
         Assert.True(entered);
     }
+
+    [Fact]
+    public async Task ReadByIdTracksFreshStateHonorsSoftDeleteAndPropagatesCancellation()
+    {
+        var options = new DbContextOptionsBuilder<ServiceRequestDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ServiceRequestDbContext(options);
+        var entity = ServiceRequestEntity.Create("SR2", 7, 5, "MECH", null, "Work", null,
+            ServiceRequestPriority.Normal, null, null, "TR", "34", null, null, null, null, null);
+        db.ServiceRequests.Add(entity);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var repo = new ServiceRequestRepository(db);
+        Assert.Null(await repo.GetByIdAsync(entity.Id + 1));
+        var tracked = await repo.GetByIdAsync(entity.Id);
+        Assert.NotNull(tracked);
+        Assert.Same(tracked, Assert.Single(db.ServiceRequests.Local));
+        db.Entry(tracked).Property(e => e.IsDeleted).CurrentValue = true;
+        await db.SaveChangesAsync();
+        Assert.Null(await repo.GetByIdAsync(entity.Id));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            repo.GetByIdAsync(entity.Id, new CancellationToken(true)));
+    }
 }

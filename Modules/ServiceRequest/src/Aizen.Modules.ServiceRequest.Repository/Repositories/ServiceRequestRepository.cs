@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore.Metadata;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -21,8 +23,17 @@ public sealed class ServiceRequestRepository : IServiceRequestRepository
 
     public ServiceRequestRepository(ServiceRequestDbContext db) => _db = db;
 
+    // Keep the fresh transactional read and tracking semantics. Only the query plan is shared.
+    private static readonly ConditionalWeakTable<IModel, Func<ServiceRequestDbContext, long, CancellationToken, Task<ServiceRequestEntity?>>> ById = new();
+
     public Task<ServiceRequestEntity?> GetByIdAsync(long id, CancellationToken ct = default)
-        => _db.ServiceRequests.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, ct);
+    {
+        ct.ThrowIfCancellationRequested();
+        var lookup = ById.GetValue(_db.Model, static _ => EF.CompileAsyncQuery(
+            (ServiceRequestDbContext context, long key, CancellationToken token) =>
+                context.ServiceRequests.FirstOrDefault(x => x.Id == key && !x.IsDeleted)));
+        return lookup(_db, id, ct);
+    }
 
     public Task<ServiceRequestEntity?> GetByIdWithDetailsAsync(long id, CancellationToken ct = default)
         => WithDetails(_db.ServiceRequests).FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, ct);
