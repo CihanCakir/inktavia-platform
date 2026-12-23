@@ -68,29 +68,39 @@ public sealed class PublicationBatch(ServiceRequestDbContext db, IPublicationTra
         // Independent claims and future retries still have at-least-once semantics.
         var distinctRequests = decoded.Values.Select(m => m?.ServiceRequestId).Distinct().Count();
         var width = distinctRequests == batch.Length && decoded.Values.All(m => m?.ServiceRequestId > 0) ? 4 : 1;
-        // Bound the number of outstanding broker confirmations. Only the bus is shared.
-        // All EF operations, including retry scheduling, remain on the calling thread.
-        foreach (var group in batch.Chunk(width))
+        // Refill a free slot immediately instead of waiting for the slowest acknowledgement
+        // in each group of four. A single worker preserves due order for repeated requests.
+        // Only the transport is shared. Join every worker before any further EF operation.
+        var next = -1;
+        var outcomes = new (PublishedRequestOutbox Row, Exception? Error)?[batch.Length];
+        async Task Deliver()
         {
-            ct.ThrowIfCancellationRequested();
-            if (DateTime.UtcNow >= expires.AddSeconds(-10)) break;
-            var outcomes = await Task.WhenAll(group.Select(Publish));
-            foreach (var (row, error) in outcomes)
+            while (true)
             {
-                if (error == null)
-                {
-                    sent.Add(row.EventId);
-                    continue;
-                }
-                logger.LogError("SR outbox delivery deferred ({Kind}), attempt {Attempt}", error.GetType().Name, row.Attempts);
-                var quarantine = row.Attempts >= 8 || error is JsonException;
-                if (quarantine)
-                    logger.LogCritical("SR publication quarantined after {Attempt} attempts. Inspect the outbox.", row.Attempts);
-                var retry = quarantine ? DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc)
-                    : DateTime.UtcNow.AddSeconds(1 << row.Attempts);
-                await owned.Where(x => x.EventId == row.EventId)
-                    .ExecuteUpdateAsync(set => set.SetProperty(x => x.AvailableUtc, retry), ct);
+                ct.ThrowIfCancellationRequested();
+                var index = Interlocked.Increment(ref next);
+                if (index >= batch.Length || DateTime.UtcNow >= expires.AddSeconds(-10)) return;
+                outcomes[index] = await Publish(batch[index]);
             }
+        }
+        await Task.WhenAll(Enumerable.Range(0, width).Select(_ => Deliver()));
+        foreach (var outcome in outcomes)
+        {
+            if (outcome is not { } result) continue; // lease deadline reached, retry later
+            var (row, error) = result;
+            if (error == null)
+            {
+                sent.Add(row.EventId);
+                continue;
+            }
+            logger.LogError("SR outbox delivery deferred ({Kind}), attempt {Attempt}", error.GetType().Name, row.Attempts);
+            var quarantine = row.Attempts >= 8 || error is JsonException;
+            if (quarantine)
+                logger.LogCritical("SR publication quarantined after {Attempt} attempts. Inspect the outbox.", row.Attempts);
+            var retry = quarantine ? DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc)
+                : DateTime.UtcNow.AddSeconds(1 << row.Attempts);
+            await owned.Where(x => x.EventId == row.EventId)
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.AvailableUtc, retry), ct);
         }
 
         static ServiceRequestPublishedMessage? Decode(PublishedRequestOutbox row)

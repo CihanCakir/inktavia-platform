@@ -175,6 +175,43 @@ public sealed class PublicationTests
         Assert.Equal(1, sender.Peak);
     }
 
+    [Fact]
+    public async Task FifthDistinctPublicationStartsWhileFirstBrokerConfirmationIsOutstanding()
+    {
+        await using var db = await Open();
+        var now = DateTime.UtcNow;
+        for (var i = 1; i <= 5; i++)
+            db.Set<PublishedRequestOutbox>().Add(new()
+            {
+                Payload = "{\"ServiceRequestId\":" + i + "}",
+                AvailableUtc = now.AddSeconds(i - 10)
+            });
+        await db.SaveChangesAsync();
+        var sender = new DelayedTransport();
+        var batch = new PublicationBatch(db, sender, NullLogger<PublicationBatch>.Instance);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var drain = batch.DrainAsync(timeout.Token);
+        try
+        {
+            await sender.Fifth.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(drain.IsCompleted);
+        }
+        finally { sender.Release.TrySetResult(); await drain; }
+        Assert.Equal(5, await drain);
+        Assert.Empty(await db.Set<PublishedRequestOutbox>().AsNoTracking().ToListAsync());
+    }
+
+    private sealed class DelayedTransport : IPublicationTransport
+    {
+        public readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Fifth = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public async Task SendAsync(Guid id, ServiceRequestPublishedMessage message, CancellationToken ct)
+        {
+            if (message.ServiceRequestId == 1) await Release.Task.WaitAsync(ct);
+            if (message.ServiceRequestId == 5) Fifth.TrySetResult();
+        }
+    }
+
     private sealed class BarrierTransport : IPublicationTransport
     {
         public readonly TaskCompletionSource Four = new(TaskCreationOptions.RunContinuationsAsynchronously);
