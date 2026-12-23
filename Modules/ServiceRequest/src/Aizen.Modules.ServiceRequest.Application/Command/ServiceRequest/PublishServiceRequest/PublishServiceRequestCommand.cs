@@ -10,5 +10,7 @@ public sealed class PublishServiceRequestCommand : AizenCommand<UpdateServiceReq
     [System.Text.Json.Serialization.JsonIgnore]
     public WriteTiming? Timing { get; init; }
 
+    internal (string Country, string City)? ValidatedLocation { get; set; }
+
     public PublishServiceRequestCommand(long serviceRequestId) => ServiceRequestId = serviceRequestId;
 }

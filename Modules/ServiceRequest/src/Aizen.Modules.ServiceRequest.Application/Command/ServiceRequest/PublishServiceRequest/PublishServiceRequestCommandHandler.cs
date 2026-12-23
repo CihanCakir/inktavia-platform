@@ -1,7 +1,6 @@
 using Aizen.Core.CQRS.Handler;
 using Aizen.Core.InfoAccessor.Abstraction;
 using Aizen.Modules.ServiceRequest.Domain.Entities.ServiceRequest;
-using Aizen.Core.Infrastructure.Exception;
 using Aizen.Core.Messagebus.Abstraction.Senders;
 using Aizen.Modules.ServiceRequest.Abstraction.Enum;
 using Aizen.Modules.ServiceRequest.Abstraction.Message;
@@ -45,9 +44,9 @@ public sealed class PublishServiceRequestCommandHandler : AizenCommandHandler<Pu
         if (!string.IsNullOrWhiteSpace(entity.LocationCityCode))
         {
             var countryCode = entity.LocationCountryCode ?? "TR";
-            var cityResult = await _referenceData.GetCity(countryCode, entity.LocationCityCode);
-            if (cityResult.Body is null || !cityResult.Body.IsActive)
-                throw new AizenBusinessException($"Location city code '{entity.LocationCityCode}' is not a recognised ReferenceData city.");
+            // Revalidate if the row changed or a caller bypassed the pipeline.
+            if (request.ValidatedLocation != (countryCode, entity.LocationCityCode))
+                await CreateCityPreflight.ValidateAsync(_referenceData, countryCode, entity.LocationCityCode);
         }
 
         request.Timing?.EndValidation();
