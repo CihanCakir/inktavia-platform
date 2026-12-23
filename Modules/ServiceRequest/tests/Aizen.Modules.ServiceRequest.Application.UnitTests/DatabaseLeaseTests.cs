@@ -74,4 +74,37 @@ public sealed class DatabaseLeaseTests
         Assert.Equal(stages.OpenMs - preflight, stages.TransactionLeaseOpenMs, 6);
         Assert.Equal(1, stages.SavepointCount);
     }
+
+    [Fact]
+    public async Task AttributesGapsToCommittedSavesOnlyAndHandlesSynchronousLeaseReturn()
+    {
+        var services = new ServiceCollection();
+        services.AddDbContext<ServiceRequestDbContext>(o => o.UseSqlite("Data Source=:memory:"));
+        services.AddServiceRequestRepository();
+        await using var provider = services.BuildServiceProvider(validateScopes: true);
+        await using var scope = provider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ServiceRequestDbContext>();
+        var stages = scope.ServiceProvider.GetRequiredService<DatabaseStages>();
+        await db.Database.OpenConnectionAsync();
+        await using (var tx = await db.Database.BeginTransactionAsync())
+        {
+            await db.SaveChangesAsync();
+            await tx.RollbackAsync();
+        }
+        Assert.Equal(0, stages.MeasuredTransactions);
+        await using (var tx = await db.Database.BeginTransactionAsync())
+        {
+            await db.SaveChangesAsync();
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+        }
+        db.Database.CloseConnection();
+        Assert.Equal(1, stages.MeasuredTransactions);
+        Assert.Equal(3, stages.EmptySaves);
+        Assert.Equal(0, stages.SavedEntries);
+        Assert.Equal(1, stages.CloseCount);
+        Assert.True(stages.BeforeSaveMs > 0 && stages.BetweenSavesMs > 0 && stages.AfterSaveMs > 0);
+        Assert.True(stages.ReleaseMs > 0);
+        Assert.True(stages.HeldMs >= stages.BeforeSaveMs + stages.BetweenSavesMs + stages.AfterSaveMs + stages.ReleaseMs);
+    }
 }
