@@ -121,8 +121,10 @@ public sealed class SendNotificationCommandHandler
             entity.ClearDeliveryContent();
         }
 
-        // Bump recipient's cache generation so their notification list refreshes
-        await BumpGenerationAsync(request.RecipientUserId, cancellationToken);
+        // This generation only covers the InApp list and counters. A delivery-only
+        // email must not evict the fresh inbox again after its paired InApp write.
+        if (request.Channel == NotificationChannel.InApp)
+            await BumpGenerationAsync(request.RecipientUserId, cancellationToken);
 
         // Realtime edge (ADR: BFF-hosted hubs, modules publish-only). Publish a thin "notification created" event so a
         // BFF-hosted notification hub can push a live badge refresh to THIS recipient. In-app only — Email/SMS do not

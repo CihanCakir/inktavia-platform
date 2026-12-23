@@ -110,12 +110,11 @@ public sealed class ServiceRequestPublishedConsumer
         // owner so the requester isn't double-notified. RecipientUserId = ProviderProfileId (where provider tokens/
         // prefs/inbox live). Each inherits N-B ServiceRequests gating (in-app always; push only if opted-in+subscribed).
         var sent = 0;
-        foreach (var provider in providers)
+        foreach (var provider in providers.DistinctBy(p => p.ProfileId))
         {
             if (provider.ProfileId == message.OwnerUserId) continue;
 
-            var resolved = Stopwatch.GetTimestamp();
-        await NotificationChannelDispatch.SendInAppAndEmailAsync(   // BE_NF2: InApp (+web/FCM push) + Email
+            await NotificationChannelDispatch.SendInAppAndEmailAsync(   // BE_NF2: InApp (+web/FCM push) + Email
                 _sender, provider.ProfileId, NotificationType.ServiceRequestAreaOpportunity,
                 new Dictionary<string, string>
                 {
