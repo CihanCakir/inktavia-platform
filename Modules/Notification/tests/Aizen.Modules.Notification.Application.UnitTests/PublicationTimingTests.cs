@@ -1,3 +1,5 @@
+using Aizen.Modules.Notification.Application.Command.SendNotification;
+using Aizen.Modules.Notification.Abstraction.Response;
 using Aizen.Core.Messagebus.Abstraction.Messages;
 using Aizen.Modules.Notification.Abstraction.RemoteCall;
 using Aizen.Modules.Notification.Consumers.ServiceRequest;
@@ -10,6 +12,10 @@ using NSubstitute;
 
 namespace Aizen.Modules.Notification.Application.UnitTests;
 
+[CollectionDefinition("SR overlap", DisableParallelization = true)]
+public class OverlapCollection { }
+
+[Collection("SR overlap")]
 public sealed class PublicationTimingTests
 {
     private sealed class Capture : ILogger<ServiceRequestPublishedConsumer>
@@ -25,6 +31,41 @@ public sealed class PublicationTimingTests
             if (data.ContainsKey("SendToPrepareMs")) Prepare.TrySetResult(data);
             if (data.ContainsKey("SendToCommitMs")) Commit.TrySetResult(data);
         }
+    }
+
+    [Fact]
+    public async Task OverlapIsCountedAndFailedCommitReleasesItsSlot()
+    {
+        var sp = new ServiceCollection();
+        sp.AddSingleton(Substitute.For<IRequestClient<AizenPrepareMessage<ServiceRequestPublishedMessage>>>());
+        sp.AddSingleton(Substitute.For<IRequestClient<AizenCommitMessage<ServiceRequestPublishedMessage>>>());
+        sp.AddSingleton(Substitute.For<IRequestClient<AizenRollbackMessage<ServiceRequestPublishedMessage>>>());
+        sp.AddSingleton(Substitute.For<INotificationIdentityRemoteCall>());
+        var sender = Substitute.For<ISender>();
+        var first = new TaskCompletionSource<SendNotificationResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        sender.Send(Arg.Any<SendNotificationCommand>(), Arg.Any<CancellationToken>())
+            .Returns(first.Task, Task.FromResult<SendNotificationResponse>(null!));
+        sp.AddSingleton(sender);
+        ServiceRequestPublishedMessage Sample() => new()
+            { OwnerUserId = 0, ServiceRequestId = 42, RequestCode = "QA", ServiceCategoryCode = "QA", Title = "QA" };
+        var capture = new Capture();
+        sp.AddSingleton<ILogger<ServiceRequestPublishedConsumer>>(capture);
+        await using var provider = sp.BuildServiceProvider();
+        var firstRun = new ServiceRequestPublishedConsumer(provider).ExecuteCommitMessage(Sample(), default);
+        try
+        {
+            Assert.False(firstRun.IsCompleted);
+            await new ServiceRequestPublishedConsumer(provider).ExecuteCommitMessage(Sample(), default)
+                .WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(2, (await capture.Commit.Task.WaitAsync(TimeSpan.FromSeconds(5)))["ActiveCommitsAtEntry"]);
+        }
+        finally { first.TrySetException(new InvalidOperationException("test")); }
+        await Assert.ThrowsAsync<InvalidOperationException>(() => firstRun);
+        var fresh = new Capture();
+        sp.AddSingleton<ILogger<ServiceRequestPublishedConsumer>>(fresh);
+        await using var second = sp.BuildServiceProvider();
+        await new ServiceRequestPublishedConsumer(second).ExecuteCommitMessage(Sample(), default);
+        Assert.Equal(1, (await fresh.Commit.Task.WaitAsync(TimeSpan.FromSeconds(5)))["ActiveCommitsAtEntry"]);
     }
 
     [Fact]
@@ -63,6 +104,8 @@ public sealed class PublicationTimingTests
             Assert.True(Assert.IsType<double>(prepare["ReceiveToPrepareMs"]) >= 0);
             Assert.True(Assert.IsType<double>(commit["ReceiveToCommitMs"]) >= 0);
             Assert.True(prepare.ContainsKey("PrepareTransitMs") && commit.ContainsKey("CommitTransitMs"));
+            Assert.True(Assert.IsType<int>(commit["ActiveCommitsAtEntry"]) >= 1);
+            Assert.True(Assert.IsType<double>(commit["CommitWorkMs"]) >= 0);
             Assert.Equal(41L, commit["ServiceRequestId"]);
         }
         finally { await bus.StopAsync(); }
