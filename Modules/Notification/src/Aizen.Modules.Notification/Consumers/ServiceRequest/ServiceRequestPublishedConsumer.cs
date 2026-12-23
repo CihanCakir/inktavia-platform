@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using MassTransit;
 using Aizen.Core.Messagebus.Abstraction.Consumers;
 using Aizen.Core.Messagebus.Abstraction.Messages;
 using Aizen.Modules.Notification.Abstraction.Enum;
@@ -19,26 +21,40 @@ namespace Aizen.Modules.Notification.Consumers.ServiceRequest;
 public sealed class ServiceRequestPublishedConsumer
     : AizenBaseMessageConsumer<ServiceRequestPublishedMessage>
 {
+    private readonly ConsumeContext? _envelope;
     private readonly ISender _sender;
     private readonly INotificationIdentityRemoteCall _identity;
     private readonly ILogger<ServiceRequestPublishedConsumer> _logger;
 
     public ServiceRequestPublishedConsumer(IServiceProvider sp) : base(sp)
     {
+        _envelope = sp.GetService<ConsumeContext>();
         _sender   = sp.GetRequiredService<ISender>();
         _identity = sp.GetRequiredService<INotificationIdentityRemoteCall>();
         _logger   = sp.GetRequiredService<ILogger<ServiceRequestPublishedConsumer>>();
     }
 
     public override Task<bool> ExecutePrepareMessage(ServiceRequestPublishedMessage message, CancellationToken ct)
-        => Task.FromResult(true);
+    {
+        var now = DateTimeOffset.UtcNow;
+        var sent = RequestTiming.Sent(_envelope, message.PublishedAt, now);
+        _logger.LogInformation(
+            "SR prepare {ServiceRequestId} publishedToSendMs={PublishedToSendMs} sendToPrepareMs={SendToPrepareMs} publishedToPrepareMs={PublishedToPrepareMs}",
+            message.ServiceRequestId, RequestTiming.Ms(message.PublishedAt, sent),
+            RequestTiming.Ms(sent, now), RequestTiming.Ms(message.PublishedAt, now));
+        return Task.FromResult(true);
+    }
 
     public override async Task ExecuteCommitMessage(ServiceRequestPublishedMessage message, CancellationToken ct)
     {
+        var now = DateTimeOffset.UtcNow;
+        var sent = RequestTiming.Sent(_envelope, message.PublishedAt, now);
+        var started = Stopwatch.GetTimestamp();
         // 1) The owner's "your request is now live / open for offers" confirmation. Supersedes the never-fired
         //    ServiceRequestCreated confirmation (whose event was never published). BE_NF1b: file under the owner's
         //    participant PROFILE id (where the owner inbox + device tokens resolve), not the raw user id.
         var ownerRecipientId = await OwnerRecipientResolver.ResolveAsync(_identity, _logger, message.OwnerUserId, ct);
+        var resolved = Stopwatch.GetTimestamp();
         await NotificationChannelDispatch.SendInAppAndEmailAsync(   // BE_NF2: InApp (+web/FCM push) + Email
             _sender, ownerRecipientId, NotificationType.ServiceRequestPublished,
             new Dictionary<string, string>
@@ -49,11 +65,18 @@ public sealed class ServiceRequestPublishedConsumer
             $"{{\"serviceRequestId\":{message.ServiceRequestId}}}",
             "ServiceRequest", message.ServiceRequestId, ct);
 
-        _logger.LogInformation("Notification sent for ServiceRequestPublished: {RequestCode}", message.RequestCode);
+        var ownerDone = Stopwatch.GetTimestamp();
 
         // 2) N-C region fan-out — notify providers operating in this city + category. Best-effort: a resolver failure
         //    (Identity down, etc.) must not roll back the owner notification, so it's isolated in its own try/catch.
         await FanOutToAreaProvidersAsync(message, ct);
+        _logger.LogInformation(
+            "SR commit {ServiceRequestId} sendToCommitMs={SendToCommitMs} publishedToCommitMs={PublishedToCommitMs} " +
+            "ownerLookupMs={OwnerLookupMs} ownerDispatchMs={OwnerDispatchMs} fanOutMs={FanOutMs}",
+            message.ServiceRequestId, RequestTiming.Ms(sent, now), RequestTiming.Ms(message.PublishedAt, now),
+            Stopwatch.GetElapsedTime(started, resolved).TotalMilliseconds,
+            Stopwatch.GetElapsedTime(resolved, ownerDone).TotalMilliseconds,
+            Stopwatch.GetElapsedTime(ownerDone).TotalMilliseconds);
     }
 
     private async Task FanOutToAreaProvidersAsync(ServiceRequestPublishedMessage message, CancellationToken ct)
@@ -87,7 +110,8 @@ public sealed class ServiceRequestPublishedConsumer
         {
             if (provider.ProfileId == message.OwnerUserId) continue;
 
-            await NotificationChannelDispatch.SendInAppAndEmailAsync(   // BE_NF2: InApp (+web/FCM push) + Email
+            var resolved = Stopwatch.GetTimestamp();
+        await NotificationChannelDispatch.SendInAppAndEmailAsync(   // BE_NF2: InApp (+web/FCM push) + Email
                 _sender, provider.ProfileId, NotificationType.ServiceRequestAreaOpportunity,
                 new Dictionary<string, string>
                 {
