@@ -16,18 +16,60 @@ public sealed class DatabaseStages
     public double CommitMs { get; private set; }
     public double SaveMs { get; private set; }
 
-    internal IInterceptor[] Interceptors() => [new Connections(this), new Transactions(this), new Writes(this)];
+    public int CloseCount { get; private set; }
+    public int CommandCount { get; private set; }
+    public double HeldMs { get; private set; }
+    public double CommandMs { get; private set; }
+
+    internal IInterceptor[] Interceptors() => [new Connections(this), new Commands(this), new Transactions(this), new Writes(this)];
 
     private sealed class Connections(DatabaseStages stages) : DbConnectionInterceptor
     {
+        private long? _opened;
+
         public override Task ConnectionOpenedAsync(DbConnection connection, ConnectionEndEventData eventData,
             CancellationToken cancellationToken = default)
         {
             // Includes pool acquisition and any physical open. It is not a pool-only timer.
+            _opened = Stopwatch.GetTimestamp();
             stages.OpenCount++;
             stages.OpenMs += eventData.Duration.TotalMilliseconds;
             return Task.CompletedTask;
         }
+
+        public override Task ConnectionClosedAsync(DbConnection connection, ConnectionEndEventData eventData)
+        {
+            if (_opened is long opened)
+            {
+                stages.HeldMs += Stopwatch.GetElapsedTime(opened).TotalMilliseconds;
+                stages.CloseCount++;
+                _opened = null;
+            }
+            return Task.CompletedTask;
+        }
+    }
+
+    // Client-side execute duration. Reader materialization and result iteration are excluded.
+    private sealed class Commands(DatabaseStages stages) : DbCommandInterceptor
+    {
+        private ValueTask<T> Record<T>(CommandExecutedEventData data, T result)
+        {
+            stages.CommandCount++;
+            stages.CommandMs += data.Duration.TotalMilliseconds;
+            return ValueTask.FromResult(result);
+        }
+
+        public override ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command,
+            CommandExecutedEventData eventData, DbDataReader result, CancellationToken cancellationToken = default)
+            => Record(eventData, result);
+
+        public override ValueTask<int> NonQueryExecutedAsync(DbCommand command,
+            CommandExecutedEventData eventData, int result, CancellationToken cancellationToken = default)
+            => Record(eventData, result);
+
+        public override ValueTask<object?> ScalarExecutedAsync(DbCommand command,
+            CommandExecutedEventData eventData, object? result, CancellationToken cancellationToken = default)
+            => Record(eventData, result);
     }
 
     private sealed class Transactions(DatabaseStages stages) : DbTransactionInterceptor
