@@ -43,4 +43,35 @@ public sealed class DatabaseLeaseTests
         Assert.Equal(0, fresh.HeldMs);
         Assert.Equal(0, fresh.CommandCount);
     }
+
+    [Fact]
+    public async Task PreflightOpenIsExcludedAndSharedLeaseIsCountedOnce()
+    {
+        var services = new ServiceCollection();
+        services.AddDbContext<ServiceRequestDbContext>(o => o.UseSqlite("Data Source=:memory:"));
+        services.AddServiceRequestRepository();
+        await using var provider = services.BuildServiceProvider(validateScopes: true);
+        await using var scope = provider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ServiceRequestDbContext>();
+        var stages = scope.ServiceProvider.GetRequiredService<DatabaseStages>();
+        await db.Database.ExecuteSqlRawAsync("SELECT 1");
+        var preflight = stages.OpenMs;
+        Assert.Equal(0, stages.TransactionLeaseCount);
+
+        await db.Database.OpenConnectionAsync();
+        await using (var tx = await db.Database.BeginTransactionAsync())
+        {
+            await tx.CreateSavepointAsync("first");
+            await tx.CommitAsync();
+        }
+        await using (var tx = await db.Database.BeginTransactionAsync())
+            await tx.RollbackAsync();
+        await db.Database.CloseConnectionAsync();
+
+        Assert.Equal(2, stages.OpenCount);
+        Assert.Equal(2, stages.BeginCount);
+        Assert.Equal(1, stages.TransactionLeaseCount);
+        Assert.Equal(stages.OpenMs - preflight, stages.TransactionLeaseOpenMs, 6);
+        Assert.Equal(1, stages.SavepointCount);
+    }
 }
