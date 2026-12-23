@@ -36,6 +36,18 @@ data:
     filebeat.inputs:
       - type: container
         paths: ["/var/log/containers/*.log"]
+        exclude_files: ['/aizen-notification-[^/]*_inktavia-dev_aizen-notification-[^/]*\.log$']
+        processors:
+          - add_kubernetes_metadata:
+              host: ${NODE_NAME}
+              matchers:
+                - logs_path: { logs_path: "/var/log/containers/" }
+      - type: container
+        # Narrow the unobserved interval before rotation for high-volume dev notifications.
+        paths: ["/var/log/containers/aizen-notification-*_inktavia-dev_aizen-notification-*.log"]
+        scan_frequency: 1s
+        backoff: 1s
+        max_backoff: 1s
         processors:
           - add_kubernetes_metadata:
               host: ${NODE_NAME}
