@@ -16,6 +16,7 @@ public static class PublicationRegistration
         services.AddScoped<PublicationBatch>();
         services.AddHostedService<PublicationWorker>();
         Wrap<CreateServiceRequestCommand, CreateServiceRequestResponse>();
+        Wrap<CancelServiceRequestCommand, CancelServiceRequestResponse>();
         Wrap<PublishServiceRequestCommand, UpdateServiceRequestResponse>();
         Wrap<CreateMarineIntelligenceServiceRequestCommand, CreateMarineIntelligenceServiceRequestResult>();
 
