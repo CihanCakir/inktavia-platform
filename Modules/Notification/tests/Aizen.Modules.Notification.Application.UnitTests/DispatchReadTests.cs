@@ -82,4 +82,32 @@ public sealed class DispatchReadTests
         await db.SaveChangesAsync();
         Assert.Equal(new DispatchSettings("MAIL", true), await Email(21));
     }
+
+    [Theory]
+    [InlineData(NotificationChannel.InApp, 1)]
+    [InlineData(NotificationChannel.Email, 0)]
+    public async Task Only_inbox_writes_invalidate_the_inbox_generation(NotificationChannel channel, int expected)
+    {
+        await using var db = new NotificationDbContext(new DbContextOptionsBuilder<NotificationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        const NotificationType type = NotificationType.ServiceRequestAreaOpportunity;
+        db.Add(NotificationTemplateEntity.Create("live", "Live", type, channel, "title", "body"));
+        await db.SaveChangesAsync();
+        await using var provider = new ServiceCollection().AddSingleton(db).AddNotificationRepository().BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var cache = Substitute.For<IAizenDistributedCache>();
+        var locale = Substitute.For<ILocaleResolver>();
+        locale.ResolveAsync(21, default).Returns("tr");
+        var renderer = Substitute.For<ITemplateRenderer>();
+        renderer.RenderAsync("LIVE", channel, "tr", Arg.Any<IReadOnlyDictionary<string,string>>(), default)
+            .Returns(new Aizen.Modules.Notification.Domain.Model.RenderedContent("title", "body", null));
+        var handler = ActivatorUtilities.CreateInstance<SendNotificationCommandHandler>(scope.ServiceProvider,
+            Substitute.For<INotificationDispatcher>(), renderer, locale, cache,
+            Substitute.For<IAizenMessagePublisher>(), NullLogger<SendNotificationCommandHandler>.Instance);
+        await handler.Handle(new SendNotificationCommand {
+            RecipientUserId = 21, Type = type, Channel = channel, Variables = new()
+        }, CancellationToken.None);
+        Assert.Equal(channel, (await db.Notifications.SingleAsync()).Channel);
+        Assert.Equal(expected, cache.ReceivedCalls().Count(c => c.GetArguments().Contains("notif:gen:21")));
+    }
 }
