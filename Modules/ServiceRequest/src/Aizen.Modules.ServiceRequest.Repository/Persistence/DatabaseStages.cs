@@ -16,6 +16,14 @@ public sealed class DatabaseStages
     public double CommitMs { get; private set; }
     public double SaveMs { get; private set; }
 
+    // Attribute an async open to the first transaction on that lease only.
+    // Includes physical open, pool acquisition and any scheduling delay.
+    private DbConnection? _candidate;
+    private double _candidateMs;
+    public int TransactionLeaseCount { get; private set; }
+    public double TransactionLeaseOpenMs { get; private set; }
+    public int SavepointCount { get; private set; }
+
     public int CloseCount { get; private set; }
     public int CommandCount { get; private set; }
     public double HeldMs { get; private set; }
@@ -34,11 +42,22 @@ public sealed class DatabaseStages
             _opened = Stopwatch.GetTimestamp();
             stages.OpenCount++;
             stages.OpenMs += eventData.Duration.TotalMilliseconds;
+            stages._candidate = connection;
+            stages._candidateMs = eventData.Duration.TotalMilliseconds;
             return Task.CompletedTask;
+        }
+
+        public override void ConnectionClosed(DbConnection connection, ConnectionEndEventData eventData)
+        {
+            if (ReferenceEquals(stages._candidate, connection))
+                stages._candidate = null;
+            _opened = null;
         }
 
         public override Task ConnectionClosedAsync(DbConnection connection, ConnectionEndEventData eventData)
         {
+            if (ReferenceEquals(stages._candidate, connection))
+                stages._candidate = null;
             if (_opened is long opened)
             {
                 stages.HeldMs += Stopwatch.GetElapsedTime(opened).TotalMilliseconds;
@@ -77,9 +96,22 @@ public sealed class DatabaseStages
         public override ValueTask<DbTransaction> TransactionStartedAsync(DbConnection connection,
             TransactionEndEventData eventData, DbTransaction result, CancellationToken cancellationToken = default)
         {
+            if (ReferenceEquals(stages._candidate, connection))
+            {
+                stages.TransactionLeaseCount++;
+                stages.TransactionLeaseOpenMs += stages._candidateMs;
+                stages._candidate = null;
+            }
             stages.BeginCount++;
             stages.BeginMs += eventData.Duration.TotalMilliseconds;
             return ValueTask.FromResult(result);
+        }
+
+        public override Task CreatedSavepointAsync(DbTransaction transaction, TransactionEventData eventData,
+            CancellationToken cancellationToken = default)
+        {
+            stages.SavepointCount++;
+            return Task.CompletedTask;
         }
 
         public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
