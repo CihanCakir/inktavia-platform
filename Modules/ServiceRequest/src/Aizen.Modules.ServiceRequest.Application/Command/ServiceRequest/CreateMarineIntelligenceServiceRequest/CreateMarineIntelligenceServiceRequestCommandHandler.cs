@@ -1,11 +1,9 @@
 using Aizen.Core.CQRS.Handler;
-using Aizen.Core.Messagebus.Abstraction.Senders;
+using Aizen.Modules.ServiceRequest.Application.Publication;
 using Aizen.Modules.ServiceRequest.Abstraction.Constants;
 using Aizen.Modules.ServiceRequest.Abstraction.Enum;
-using Aizen.Modules.ServiceRequest.Abstraction.Message;
 using Aizen.Modules.ServiceRequest.Abstraction.RemoteCall;
 using Aizen.Modules.ServiceRequest.Abstraction.RemoteCall.Requests;
-using Aizen.Modules.ServiceRequest.Application.Realtime;
 using Aizen.Modules.ServiceRequest.Domain.Entities.ServiceRequest;
 using Aizen.Modules.ServiceRequest.Domain.Interface.Repository;
 using Aizen.Modules.ServiceRequest.Repository.Mapping;
@@ -21,20 +19,17 @@ public sealed class CreateMarineIntelligenceServiceRequestCommandHandler
     private readonly ServiceRequestDbContext _db;
     private readonly IServiceRequestVesselRemoteCall _vessel;
     private readonly IServiceRequestReferenceDataRemoteCall _referenceData;
-    private readonly ServiceRequestRealtimePublisher _realtimePublisher;
-    private readonly IAizenMessagePublisher _messagePublisher;
+    private readonly RequestPublication _publication;
 
     public CreateMarineIntelligenceServiceRequestCommandHandler(
         IServiceRequestRepository repository, ServiceRequestDbContext db, IServiceRequestVesselRemoteCall vessel,
-        IServiceRequestReferenceDataRemoteCall referenceData, ServiceRequestRealtimePublisher realtimePublisher,
-        IAizenMessagePublisher messagePublisher)
+        IServiceRequestReferenceDataRemoteCall referenceData, RequestPublication publication)
     {
         _repository = repository;
         _db = db;
         _vessel = vessel;
         _referenceData = referenceData;
-        _realtimePublisher = realtimePublisher;
-        _messagePublisher = messagePublisher;
+        _publication = publication;
     }
 
     public override async Task<CreateMarineIntelligenceServiceRequestResult?> Handle(
@@ -53,7 +48,7 @@ public sealed class CreateMarineIntelligenceServiceRequestCommandHandler
         if (existing is not null)
         {
             if (existing.Status == ServiceRequestStatus.Draft)
-                await PublishAsync(existing, request.OwnerUserId, ct);
+                Publish(existing, request.OwnerUserId);
 
             return new CreateMarineIntelligenceServiceRequestResult(
                 CreateMarineIntelligenceServiceRequestOutcome.Created, existing.Id, existing.Status.ToString(), null);
@@ -107,13 +102,13 @@ public sealed class CreateMarineIntelligenceServiceRequestCommandHandler
         // CargoDry-supply publish).
         await _db.SaveChangesAsync(ct);
 
-        await PublishAsync(entity, request.OwnerUserId, ct);
+        Publish(entity, request.OwnerUserId);
 
         return new CreateMarineIntelligenceServiceRequestResult(
             CreateMarineIntelligenceServiceRequestOutcome.Created, entity.Id, entity.Status.ToString(), null);
     }
 
-    private async Task PublishAsync(ServiceRequestEntity entity, long ownerUserId, CancellationToken ct)
+    private void Publish(ServiceRequestEntity entity, long ownerUserId)
     {
         var prevStatus = entity.Status;
         entity.Publish();
@@ -122,23 +117,6 @@ public sealed class CreateMarineIntelligenceServiceRequestCommandHandler
             ownerUserId, ServiceRequestActorType.Owner));
         _repository.Update(entity);
 
-        await _realtimePublisher.PublishAsync(
-            entity.Id, entity.RequestCode, entity.OwnerUserId, null,
-            ServiceRequestRealtimeEventType.ServiceRequestStatusChanged,
-            entity.ToDto(), ownerUserId, ServiceRequestActorType.Owner, ct);
-
-        await _messagePublisher.PublishAsync(new ServiceRequestPublishedMessage
-        {
-            ServiceRequestId = entity.Id,
-            RequestCode = entity.RequestCode,
-            Title = entity.Title,
-            OwnerUserId = entity.OwnerUserId,
-            ServiceCategoryCode = entity.ServiceCategoryCode,
-            Priority = entity.Priority,
-            LocationCityCode = entity.LocationCityCode,
-            LocationCountryCode = entity.LocationCountryCode,
-            LocationMarinaName = entity.LocationMarinaName,
-            RequestedStartDate = entity.RequestedStartDate,
-        }, ct);
+        _publication.Stage(entity, ownerUserId, ServiceRequestRealtimeEventType.ServiceRequestStatusChanged, true);
     }
 }

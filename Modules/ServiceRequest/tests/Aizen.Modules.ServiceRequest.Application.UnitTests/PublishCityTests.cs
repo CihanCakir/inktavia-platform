@@ -1,7 +1,7 @@
 using Aizen.Core.InfoAccessor.Abstraction;
 using Aizen.Core.Infrastructure.Api;
 using Aizen.Core.Infrastructure.Exception;
-using Aizen.Core.Messagebus.Abstraction.Senders;
+using Aizen.Modules.ServiceRequest.Application.Publication;
 using Aizen.Core.Realtime.Abstraction.Interfaces;
 using Aizen.Modules.ServiceRequest.Abstraction.Enum;
 using Aizen.Modules.ServiceRequest.Abstraction.RemoteCall;
@@ -35,13 +35,12 @@ public sealed class PublishCityTests
         user.UserInfo.Returns(new AizenUserInfo { UserId = 7 });
         info.UserInfoAccessor.Returns(user);
         var cities = Substitute.For<IServiceRequestReferenceDataRemoteCall>();
-        var bus = Substitute.For<IAizenMessagePublisher>();
         AizenApiResponse<SrCityValidationDto> City(string city, bool active) =>
             new(AizenResponseHeader.Success(), new SrCityValidationDto { CityCode = city, CountryCode = "TR", IsActive = active });
         cities.GetCity("TR", "34").Returns(City("34", true));
         cities.GetCity("TR", "35").Returns(City("35", false));
         var handler = new PublishServiceRequestCommandHandler(new ServiceRequestRepository(db), info,
-            new(Substitute.For<IRealtimePublisher>()), bus, cities);
+            new(db), cities);
         var behavior = new PublishCityPreflight(db, cities);
         var entered = false;
 
@@ -63,14 +62,14 @@ public sealed class PublishCityTests
         if (concurrentEdit)
         {
             await Assert.ThrowsAsync<AizenBusinessException>(Dispatch);
-            Assert.Empty(bus.ReceivedCalls());
+            Assert.Empty(db.Set<PublishedRequestOutbox>().Local);
             Assert.Equal(ServiceRequestStatus.Draft, (await db.ServiceRequests.SingleAsync()).Status);
         }
         else
         {
             await Dispatch();
             Assert.Equal(ServiceRequestStatus.Open, db.ServiceRequests.Local.Single().Status);
-            Assert.Single(bus.ReceivedCalls());
+            Assert.Single(db.Set<PublishedRequestOutbox>().Local);
             await cities.Received(1).GetCity("TR", "34");
             cities.GetCity("TR", "34").Returns(City("34", false));
             await Assert.ThrowsAsync<AizenBusinessException>(() => handler.Handle(command, default));

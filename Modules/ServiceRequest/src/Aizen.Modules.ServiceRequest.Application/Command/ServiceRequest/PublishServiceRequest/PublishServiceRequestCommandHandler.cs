@@ -1,12 +1,10 @@
 using Aizen.Core.CQRS.Handler;
 using Aizen.Core.InfoAccessor.Abstraction;
 using Aizen.Modules.ServiceRequest.Domain.Entities.ServiceRequest;
-using Aizen.Core.Messagebus.Abstraction.Senders;
+using Aizen.Modules.ServiceRequest.Application.Publication;
 using Aizen.Modules.ServiceRequest.Abstraction.Enum;
-using Aizen.Modules.ServiceRequest.Abstraction.Message;
 using Aizen.Modules.ServiceRequest.Abstraction.RemoteCall;
 using Aizen.Modules.ServiceRequest.Abstraction.Response.ServiceRequest;
-using Aizen.Modules.ServiceRequest.Application.Realtime;
 using Aizen.Modules.ServiceRequest.Domain.Interface.Repository;
 using Aizen.Modules.ServiceRequest.Repository.Mapping;
 
@@ -17,21 +15,18 @@ public sealed class PublishServiceRequestCommandHandler : AizenCommandHandler<Pu
 {
     private readonly IServiceRequestRepository _repository;
     private readonly IAizenInfoAccessor _info;
-    private readonly ServiceRequestRealtimePublisher _realtimePublisher;
-    private readonly IAizenMessagePublisher _messagePublisher;
+    private readonly RequestPublication _publication;
     private readonly IServiceRequestReferenceDataRemoteCall _referenceData;
 
     public PublishServiceRequestCommandHandler(
         IServiceRequestRepository repository,
         IAizenInfoAccessor info,
-        ServiceRequestRealtimePublisher realtimePublisher,
-        IAizenMessagePublisher messagePublisher,
+        RequestPublication publication,
         IServiceRequestReferenceDataRemoteCall referenceData)
     {
         _repository = repository;
         _info = info;
-        _realtimePublisher = realtimePublisher;
-        _messagePublisher = messagePublisher;
+        _publication = publication;
         _referenceData = referenceData;
     }
 
@@ -57,26 +52,7 @@ public sealed class PublishServiceRequestCommandHandler : AizenCommandHandler<Pu
         entity.AddStatusHistory(ServiceRequestStatusHistoryEntity.Create(
             entity.Id, prevStatus, entity.Status, "Service request published", currentUserId, ServiceRequestActorType.Owner));
         // GetByIdAsync tracks this aggregate. Let EF persist only changed properties and the new history.
-        await _realtimePublisher.PublishAsync(entity.Id, entity.RequestCode, entity.OwnerUserId, null,
-            ServiceRequestRealtimeEventType.ServiceRequestStatusChanged,
-            entity.ToDto(), currentUserId, ServiceRequestActorType.Owner, cancellationToken);
-
-        // The realtime publisher only reaches THIS process's own SignalR hub — nothing ever left the module. That is
-        // why every ServiceRequest consumer elsewhere (Notification's, and now the provider BFF's) had nothing to
-        // consume: the eight bus contracts existed and were never published by anyone. Announce it.
-        await _messagePublisher.PublishAsync(new ServiceRequestPublishedMessage
-        {
-            ServiceRequestId = entity.Id,
-            RequestCode = entity.RequestCode,
-            Title = entity.Title,
-            OwnerUserId = entity.OwnerUserId,
-            ServiceCategoryCode = entity.ServiceCategoryCode,
-            Priority = entity.Priority,
-            LocationCityCode = entity.LocationCityCode,
-            LocationCountryCode = entity.LocationCountryCode,
-            LocationMarinaName = entity.LocationMarinaName,
-            RequestedStartDate = entity.RequestedStartDate,
-        }, cancellationToken);
+        _publication.Stage(entity, currentUserId, ServiceRequestRealtimeEventType.ServiceRequestStatusChanged, true);
 
         request.Timing?.EndHandler();
         return new UpdateServiceRequestResponse(entity.ToDto());

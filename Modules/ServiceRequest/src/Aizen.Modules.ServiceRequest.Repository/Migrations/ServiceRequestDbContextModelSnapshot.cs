@@ -2709,6 +2709,31 @@ namespace Aizen.Modules.ServiceRequest.Repository.Migrations
                     b.ToTable("service_request_work_phases", "servicerequest");
                 });
 
+            modelBuilder.Entity("Aizen.Modules.ServiceRequest.Repository.Persistence.PublishedRequestOutbox", b =>
+                {
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("AvailableUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("Lease")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("EventId");
+
+                    b.HasIndex("AvailableUtc", "EventId");
+
+                    b.ToTable("published_request_outbox", "servicerequest");
+                });
+
             modelBuilder.Entity("Aizen.Modules.ServiceRequest.Domain.Entities.Assignment.ServiceRequestAssignmentEntity", b =>
                 {
                     b.HasOne("Aizen.Modules.ServiceRequest.Domain.Entities.ServiceRequest.ServiceRequestEntity", null)

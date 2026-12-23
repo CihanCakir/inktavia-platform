@@ -1,0 +1,104 @@
+using Aizen.Core.CQRS.Abstraction.Handler;
+using Aizen.Core.CQRS.Handler;
+using Aizen.Core.InfoAccessor.Abstraction;
+using Aizen.Core.Realtime.Abstraction.Interfaces;
+using Aizen.Core.UnitOfWork.Abstraction;
+using Aizen.Modules.ServiceRequest.Abstraction.Enum;
+using Aizen.Modules.ServiceRequest.Abstraction.Message;
+using Aizen.Modules.ServiceRequest.Abstraction.RemoteCall;
+using Aizen.Modules.ServiceRequest.Abstraction.Response.ServiceRequest;
+using Aizen.Modules.ServiceRequest.Application.Command.ServiceRequest;
+using Aizen.Modules.ServiceRequest.Application.Publication;
+using Aizen.Modules.ServiceRequest.Application.Realtime;
+using Aizen.Modules.ServiceRequest.Domain.Entities.ServiceRequest;
+using Aizen.Modules.ServiceRequest.Domain.Interface.Repository;
+using Aizen.Modules.ServiceRequest.Repository.Persistence;
+using Aizen.Modules.ServiceRequest.Repository.Repositories;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
+
+namespace Aizen.Modules.ServiceRequest.Application.UnitTests;
+
+// Opt in with an empty throw-away database on a dedicated socket in an isolated test pod.
+public sealed class PublicationPostgresTests
+{
+    public sealed class SocketFactAttribute : FactAttribute
+    {
+        public SocketFactAttribute()
+        {
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SR_OUTBOX_POSTGRES")))
+                Skip = "Requires an isolated PostgreSQL socket fixture";
+        }
+    }
+
+    [SocketFact]
+    public async Task RealDecoratorCommitsBeforeSignalRollbackDoesNotLeakAndWorkersCompete()
+    {
+        var suffix = Environment.GetEnvironmentVariable("SR_OUTBOX_POSTGRES");
+        Assert.Matches("^[a-z]{1,16}$", suffix!);
+        var cs = $"Host=/var/run/postgresql;Database=sr_fixture_{suffix};Username=postgres;Pooling=false";
+        var opts = new DbContextOptionsBuilder<ServiceRequestDbContext>().UseNpgsql(cs).Options;
+        await using var db = new ServiceRequestDbContext(opts);
+        Assert.False((await db.Database.GetAppliedMigrationsAsync()).Any());
+        await db.Database.MigrateAsync();
+        var entity = ServiceRequestEntity.Create("SRT", 7, 5, "MECH", null, "Work", null,
+            ServiceRequestPriority.Normal, null, null, null, null, null, null, null, null, null);
+        db.ServiceRequests.Add(entity);
+        await db.SaveChangesAsync();
+        var live = Substitute.For<IRealtimePublisher>();
+        bool premature = false;
+        live.WhenForAnyArgs(x => x.PublishToUserAsync(default!, default!, default!, default))
+            .Do(_ => premature |= db.Database.CurrentTransaction != null);
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddMediatR(x => x.RegisterServicesFromAssembly(typeof(AizenCommandHandler<,>).Assembly));
+        services.AddRequestPublication();
+        services.AddSingleton(db);
+        services.AddSingleton(live);
+        services.AddScoped<ServiceRequestRealtimePublisher>();
+        services.AddScoped<IServiceRequestRepository, ServiceRequestRepository>();
+        var info = Substitute.For<IAizenInfoAccessor>();
+        info.UserInfoAccessor.UserInfo.Returns(new AizenUserInfo { UserId = 7 });
+        services.AddSingleton(info);
+        services.AddSingleton(Substitute.For<IServiceRequestReferenceDataRemoteCall>());
+        var fail = true;
+        var uow = Substitute.For<IAizenUnitOfWork>();
+        uow.DbContext.Returns(db);
+        uow.SaveChangesAsync().Returns(async _ =>
+        {
+            var n = await db.SaveChangesAsync();
+            if (fail) throw new IOException("Failure between save and commit");
+            return n;
+        });
+        services.AddSingleton(uow);
+        services.AddScoped<IRequestHandler<PublishServiceRequestCommand,UpdateServiceRequestResponse>, PublishServiceRequestCommandHandler>();
+        var decorator = typeof(AizenCommandHandler<,>).Assembly.GetType("Aizen.Core.CQRS.Decorator.AizenCommandHandlerDecorator`2", true)!;
+        services.Decorate(typeof(IRequestHandler<,>), decorator);
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+        await Assert.ThrowsAsync<IOException>(() => sender.Send(new PublishServiceRequestCommand(entity.Id)));
+        db.ChangeTracker.Clear();
+        Assert.Empty(live.ReceivedCalls());
+        Assert.False(await db.Set<PublishedRequestOutbox>().AnyAsync());
+        Assert.Equal(ServiceRequestStatus.Draft, (await db.ServiceRequests.AsNoTracking().SingleAsync()).Status);
+        fail = false;
+        await sender.Send(new PublishServiceRequestCommand(entity.Id));
+        Assert.Equal(2, live.ReceivedCalls().Count());
+        Assert.False(premature);
+        Assert.Equal(ServiceRequestStatus.Open, (await db.ServiceRequests.AsNoTracking().SingleAsync()).Status);
+        var transport = Substitute.For<IPublicationTransport>();
+        async Task<int> Drain()
+        {
+            await using var worker = new ServiceRequestDbContext(opts);
+            return await new PublicationBatch(worker, transport, NullLogger<PublicationBatch>.Instance).DrainAsync(default);
+        }
+        var counts = await Task.WhenAll(Drain(), Drain());
+        Assert.Equal(1, counts.Sum());
+        Assert.Single(transport.ReceivedCalls());
+        Assert.False(await db.Set<PublishedRequestOutbox>().AnyAsync());
+    }
+}

@@ -37,7 +37,7 @@ public sealed class TrackedWriteTests
         var live = Substitute.For<IRealtimePublisher>();
         var bus = Substitute.For<IAizenMessagePublisher>();
         if (publish)
-            await new PublishServiceRequestCommandHandler(repo, info, new(live), bus,
+            await new PublishServiceRequestCommandHandler(repo, info, new(db),
                 Substitute.For<IServiceRequestReferenceDataRemoteCall>()).Handle(new(entity.Id), default);
         else
             await new CancelServiceRequestCommandHandler(repo, info, new(live), bus)
@@ -49,7 +49,8 @@ public sealed class TrackedWriteTests
         Assert.DoesNotContain(nameof(entity.Title), changed);
         Assert.DoesNotContain(nameof(entity.OwnerUserId), changed);
         Assert.Contains(publish ? nameof(entity.PublishedAt) : nameof(entity.CancelledAt), changed);
-        Assert.Single(bus.ReceivedCalls());
+        if (publish) Assert.Single(db.Set<PublishedRequestOutbox>().Local);
+        else Assert.Single(bus.ReceivedCalls());
         // A separate writer changes only the title after the handler has read the aggregate.
         await using (var writer = new ServiceRequestDbContext(options))
         {

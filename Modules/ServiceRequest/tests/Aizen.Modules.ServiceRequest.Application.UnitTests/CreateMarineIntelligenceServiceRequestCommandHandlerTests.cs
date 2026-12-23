@@ -32,7 +32,6 @@ public sealed class CreateMarineIntelligenceServiceRequestCommandHandlerTests
         public ServiceRequestRepository Repository { get; }
         public IServiceRequestVesselRemoteCall Vessel { get; } = Substitute.For<IServiceRequestVesselRemoteCall>();
         public IServiceRequestReferenceDataRemoteCall ReferenceData { get; } = Substitute.For<IServiceRequestReferenceDataRemoteCall>();
-        public IAizenMessagePublisher MessagePublisher { get; } = Substitute.For<IAizenMessagePublisher>();
         public CreateMarineIntelligenceServiceRequestCommandHandler Handler { get; }
 
         public Fixture()
@@ -40,9 +39,8 @@ public sealed class CreateMarineIntelligenceServiceRequestCommandHandlerTests
             Db = new ServiceRequestDbContext(new DbContextOptionsBuilder<ServiceRequestDbContext>()
                 .UseInMemoryDatabase($"sr-mi-create-{Guid.NewGuid():N}").Options);
             Repository = new ServiceRequestRepository(Db);
-            var realtimePublisher = new ServiceRequestRealtimePublisher(Substitute.For<IRealtimePublisher>());
             Handler = new CreateMarineIntelligenceServiceRequestCommandHandler(
-                Repository, Db, Vessel, ReferenceData, realtimePublisher, MessagePublisher);
+                Repository, Db, Vessel, ReferenceData, new(Db));
 
             ReferenceData.GetCity(Arg.Any<string>(), Arg.Any<string>())
                 .Returns(new AizenApiResponse<SrCityValidationDto>(
@@ -79,7 +77,7 @@ public sealed class CreateMarineIntelligenceServiceRequestCommandHandlerTests
         sr.Status.Should().Be(Abstraction.Enum.ServiceRequestStatus.Open);
         sr.Source.Should().Be("marine-intelligence");
         sr.SourceReference.Should().Be(101);
-        await f.MessagePublisher.Received(1).PublishAsync(Arg.Any<Abstraction.Message.ServiceRequestPublishedMessage>(), Arg.Any<CancellationToken>());
+        Assert.Single(f.Db.Set<PublishedRequestOutbox>().Local);
     }
 
     [Fact]
@@ -135,7 +133,7 @@ public sealed class CreateMarineIntelligenceServiceRequestCommandHandlerTests
         second!.Outcome.Should().Be(CreateMarineIntelligenceServiceRequestOutcome.Created);
         second.ServiceRequestId.Should().Be(first.ServiceRequestId);
         f.Db.ServiceRequests.Should().ContainSingle();
-        await f.MessagePublisher.Received(1).PublishAsync(Arg.Any<Abstraction.Message.ServiceRequestPublishedMessage>(), Arg.Any<CancellationToken>());
+        Assert.Single(f.Db.Set<PublishedRequestOutbox>().Local);
         // The ownership check only happens on the first attempt — a replay of an already-published SR skips it.
         await f.Vessel.Received(1).CheckOwnershipAsync(Arg.Any<VesselOwnershipCheckRemoteCallRequest>(), Arg.Any<CancellationToken>());
     }
