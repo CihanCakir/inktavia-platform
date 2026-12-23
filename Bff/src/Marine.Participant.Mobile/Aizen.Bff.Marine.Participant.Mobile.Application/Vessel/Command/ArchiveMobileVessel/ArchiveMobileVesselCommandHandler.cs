@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using Aizen.Bff.Marine.Participant.Mobile.Application.Common.RemoteClients;
 using Aizen.Bff.Marine.Participant.Mobile.Application.Common.Services;
 using Aizen.Bff.Marine.Participant.Mobile.Application.Contracts.Vessel;
@@ -18,33 +20,35 @@ namespace Aizen.Bff.Marine.Participant.Mobile.Application.Vessel;
 public sealed class ArchiveMobileVesselCommandHandler
     : AizenCommandHandler<ArchiveMobileVesselCommand, MobileVesselDetailDto>
 {
-    private const int OwnedPageIndex = 0;
-    private const int OwnedPageSize = 20;
+    private readonly ILogger<ArchiveMobileVesselCommandHandler>? _logger;
 
     private readonly IParticipantProfileResolver _resolver;
     private readonly IVesselRemoteCall _vessel;
 
-    public ArchiveMobileVesselCommandHandler(IParticipantProfileResolver resolver, IVesselRemoteCall vessel)
+    public ArchiveMobileVesselCommandHandler(IParticipantProfileResolver resolver, IVesselRemoteCall vessel,
+        ILogger<ArchiveMobileVesselCommandHandler>? logger = null)
     {
         _resolver = resolver;
         _vessel = vessel;
+        _logger = logger;
     }
 
     public override async Task<MobileVesselDetailDto?> Handle(
         ArchiveMobileVesselCommand request, CancellationToken cancellationToken)
     {
         // Resolve → sets the identity holder so the owner-gated module write asserts as this participant.
+        var clock = Stopwatch.StartNew();
         var resolution = await _resolver.ResolveAsync(cancellationToken);
         if (resolution.ProfileId is not > 0)
             throw new AizenBusinessException("No participant profile is linked to this account yet.");
 
-        // Ownership gate (clean not-found). Archived vessels remain in this unfiltered module read, so this
-        // works before archive; it is the mobile list projection that hides archived rows, not this call.
-        var ownedResp = await _vessel.GetUserVessels(OwnedPageIndex, OwnedPageSize);
-        var owns = ownedResp?.Body?.Vessels?.Items?.Any(v => v.Id == request.VesselId) ?? false;
-        if (!owns)
+        var profile = clock.Elapsed;
+        // An owner may have more than one page. Vessel still enforces edit access on the write.
+        var ownership = await _vessel.GetCurrentOwnership(request.VesselId);
+        if (ownership is not { Header.IsSuccess: true, Body.IsActiveOwner: true })
             throw new AizenBusinessException("Vessel not found.");
 
+        var gate = clock.Elapsed;
         var reason = ParseReason(request.Request?.Reason);
         var archiveResp = await _vessel.ArchiveVessel(request.VesselId, new ArchiveVesselRequest
         {
@@ -54,8 +58,16 @@ public sealed class ArchiveMobileVesselCommandHandler
         if (archiveResp?.Body is null)
             throw new AizenBusinessException("Vessel could not be archived.");
 
+        var write = clock.Elapsed;
         // Re-read detail (the module invalidated it) so the client mirrors exactly what persisted.
         var detail = (await _vessel.GetVesselDetail(request.VesselId))?.Body?.Vessel;
+        var end = clock.Elapsed;
+        if (end.TotalMilliseconds >= 500)
+            _logger?.LogInformation(
+                "Slow mobile archive trace={RequestTrace} profileMs={ProfileMs} ownershipMs={OwnershipMs} archiveMs={ArchiveMs} detailMs={DetailMs} totalMs={TotalMs}",
+                Activity.Current?.TraceId.ToString(), profile.TotalMilliseconds,
+                (gate - profile).TotalMilliseconds, (write - gate).TotalMilliseconds,
+                (end - write).TotalMilliseconds, end.TotalMilliseconds);
         if (detail is not null)
             return MobileVesselMapper.MapDetail(detail);
 
