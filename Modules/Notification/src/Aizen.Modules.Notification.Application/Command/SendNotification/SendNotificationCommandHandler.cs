@@ -52,6 +52,8 @@ public sealed class SendNotificationCommandHandler
     public override async Task<SendNotificationResponse?> Handle(
         SendNotificationCommand request, CancellationToken cancellationToken)
     {
+        using var cpu = DeliveryCpu.Begin(DeliveryCpu.Enabled &&
+            request.Type is NotificationType.ServiceRequestPublished or NotificationType.ServiceRequestAreaOpportunity);
         var template = await _dispatchLookup.FindAsync(
             request.Type, request.Channel, request.RecipientUserId, cancellationToken);
 
@@ -82,7 +84,9 @@ public sealed class SendNotificationCommandHandler
         // Phase-1 ILocaleResolver ile alıcı locale'ini çöz, sonra TEK strict renderer'ı çağır. Renderer (channel, locale)
         // için Published içeriği fallback zinciriyle seçer; içerik yoksa TemplateContentMissingException, eksik değişken
         // varsa TemplatePlaceholderMissingException atar (bilerek gürültülü — eski sessiz interpolation yerine).
+        cpu?.Next(DeliveryCpu.Part.Locale);
         var locale   = await _localeResolver.ResolveAsync(request.RecipientUserId, cancellationToken);
+        cpu?.Next(DeliveryCpu.Part.Render);
         var rendered = await _renderer.RenderAsync(
             template.TemplateCode, request.Channel, locale, request.Variables, cancellationToken);
 
@@ -98,8 +102,10 @@ public sealed class SendNotificationCommandHandler
         if (request.Type == NotificationType.PasswordRecoveryOtp)
             entity.PrepareSensitiveDelivery();
 
+        cpu?.Next(DeliveryCpu.Part.Insert);
         await _notificationRepository.AddAsync(entity, cancellationToken);
 
+        cpu?.Next(DeliveryCpu.Part.Dispatch);
         try
         {
             await _dispatcher.DispatchAsync(entity, cancellationToken);
@@ -121,11 +127,13 @@ public sealed class SendNotificationCommandHandler
             entity.ClearDeliveryContent();
         }
 
+        cpu?.Next(DeliveryCpu.Part.Refresh);
         // This generation only covers the InApp list and counters. A delivery-only
         // email must not evict the fresh inbox again after its paired InApp write.
         if (request.Channel == NotificationChannel.InApp)
             await BumpGenerationAsync(request.RecipientUserId, cancellationToken);
 
+        cpu?.Next(DeliveryCpu.Part.Publish);
         // Realtime edge (ADR: BFF-hosted hubs, modules publish-only). Publish a thin "notification created" event so a
         // BFF-hosted notification hub can push a live badge refresh to THIS recipient. In-app only — Email/SMS do not
         // drive the in-app badge. The frame carries no body; the BFF maps it to a per-recipient refetch hint. Best-effort:
@@ -153,6 +161,18 @@ public sealed class SendNotificationCommandHandler
                     "Failed to publish NotificationSentMessage for NotificationId={Id}; live badge refresh skipped.",
                     entity.Id);
             }
+        }
+
+        if (cpu != null)
+        {
+            cpu.Dispose();
+            if (cpu.Valid)
+                _logger.LogInformation(
+                    "SR delivery thread CPU {Channel} lookup={LookupCpuMs} locale={LocaleCpuMs} render={RenderCpuMs} " +
+                    "insert={InsertCpuMs} dispatch={DispatchCpuMs} refresh={RefreshCpuMs} publish={PublishCpuMs}",
+                    request.Channel, cpu.Ms(DeliveryCpu.Part.Lookup), cpu.Ms(DeliveryCpu.Part.Locale),
+                    cpu.Ms(DeliveryCpu.Part.Render), cpu.Ms(DeliveryCpu.Part.Insert), cpu.Ms(DeliveryCpu.Part.Dispatch),
+                    cpu.Ms(DeliveryCpu.Part.Refresh), cpu.Ms(DeliveryCpu.Part.Publish));
         }
 
         return new SendNotificationResponse
