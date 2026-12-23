@@ -87,7 +87,24 @@ manifest_of() {
 APPS=(gitops/apps/web-*-app.yaml)
 [ -e "${APPS[0]}" ] || { echo "🔴 gitops/apps/web-*-app.yaml bulunamadi — denetlenecek isaretci yok, bu BEKLENMEYEN bir durum."; exit 1; }
 
+# PR'da yalniz o PR'in degistirdigi isaretcinin bayatligi HATA'dir; digerleri UYARI.
+# 2026-12-23: iki panel ayni anda yayinlaninca #256 ve #257 birbirinin henuz eski
+# isaretcisine takilip bosuna kirmizi oldu. push/schedule/elle kosuda hepsi HATA kalir.
+# Degisen dosyalar okunamazsa kapsam DARALTILMAZ: hepsi HATA sayilir.
+KAPSAM="hepsi"
+DEGISEN=""
+if [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ]; then
+  # PR checkout'u birlestirme commit'idir: ilk ebeveyn hedef dal (fetch-depth: 2 gerekir).
+  if git rev-parse --verify --quiet 'HEAD^2' >/dev/null && DEGISEN=$(git diff --name-only 'HEAD^1' HEAD); then
+    KAPSAM="pr"
+  else
+    echo "⚠️  PR'in degistirdigi dosyalar okunamadi — butun isaretciler HATA kapsaminda."
+  fi
+fi
+pr_disi() { [ "$KAPSAM" = "pr" ] && ! grep -qxF -- "$1" <<<"$DEGISEN"; }
+
 FAIL=0
+BAYAT_DISI=0
 KIYASLANAN=0
 ATLANAN=0
 echo "── Frontend surum isaretci denetimi (image.tag ↔ GHCR ':dev') ──"
@@ -147,6 +164,10 @@ for app in "${APPS[@]}"; do
   KIYASLANAN=$((KIYASLANAN+1))
   if [ "$pin_digest" = "$dev_digest" ]; then
     echo "✅ ${name}: ${repo}:${pinned} guncel (':${kanal}' ile ayni digest)."
+  elif pr_disi "$app"; then
+    BAYAT_DISI=$((BAYAT_DISI+1))
+    echo "⚠️  ${name}: ISARETCI BAYAT — ${repo}:${pinned}, ':${kanal}'dan farkli. Bu PR bu isaretciyi degistirmiyor; UYARI."
+    echo "::warning file=${app}::Surum isaretcisi bayat (${pinned}). Bu PR'in kapsami disinda, ayri PR ile guncellenmeli."
   else
     echo "🔴 ${name}: ISARETCI BAYAT — ${repo}:${pinned}, GHCR'daki en yeni ':${kanal}'dan FARKLI."
     echo "     pinned=${pin_digest}"
@@ -173,6 +194,11 @@ if [ "$FAIL" -ne 0 ]; then
   exit 1
 fi
 
-echo "✅ Kiyaslanan ${KIYASLANAN} isaretcinin hepsi guncel."
+if [ "$BAYAT_DISI" -gt 0 ]; then
+  echo "✅ Bu PR'in degistirdigi isaretcilerde sorun yok."
+  echo "⚠️  ${BAYAT_DISI} baska isaretci BAYAT (yukarida) — develop ve gunluk denetim bunlari HATA sayar."
+else
+  echo "✅ Kiyaslanan ${KIYASLANAN} isaretcinin hepsi guncel."
+fi
 [ "$ATLANAN" -gt 0 ] && echo "⚠️  ${ATLANAN} isaretci DOGRULANMADI (yukarida sebepleri var) — bu bir 'temiz' sonuc degil."
 exit 0
