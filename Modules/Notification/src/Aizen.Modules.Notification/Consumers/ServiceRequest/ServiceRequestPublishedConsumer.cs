@@ -38,10 +38,12 @@ public sealed class ServiceRequestPublishedConsumer
     {
         var now = DateTimeOffset.UtcNow;
         var sent = RequestTiming.Sent(_envelope, message.PublishedAt, now);
+        var split = RequestTiming.Split(sent, now, _envelope?.ReceiveContext?.ElapsedTime);
         _logger.LogInformation(
-            "SR prepare {ServiceRequestId} publishedToSendMs={PublishedToSendMs} sendToPrepareMs={SendToPrepareMs} publishedToPrepareMs={PublishedToPrepareMs}",
+            "SR prepare {ServiceRequestId} publishedToSendMs={PublishedToSendMs} sendToPrepareMs={SendToPrepareMs} publishedToPrepareMs={PublishedToPrepareMs} " +
+            "prepareTransitMs={PrepareTransitMs} receiveToPrepareMs={ReceiveToPrepareMs}",
             message.ServiceRequestId, RequestTiming.Ms(message.PublishedAt, sent),
-            RequestTiming.Ms(sent, now), RequestTiming.Ms(message.PublishedAt, now));
+            RequestTiming.Ms(sent, now), RequestTiming.Ms(message.PublishedAt, now), split.Transit, split.Pipeline);
         return Task.FromResult(true);
     }
 
@@ -49,6 +51,7 @@ public sealed class ServiceRequestPublishedConsumer
     {
         var now = DateTimeOffset.UtcNow;
         var sent = RequestTiming.Sent(_envelope, message.PublishedAt, now);
+        var split = RequestTiming.Split(sent, now, _envelope?.ReceiveContext?.ElapsedTime);
         var started = Stopwatch.GetTimestamp();
         // 1) The owner's "your request is now live / open for offers" confirmation. Supersedes the never-fired
         //    ServiceRequestCreated confirmation (whose event was never published). BE_NF1b: file under the owner's
@@ -72,11 +75,12 @@ public sealed class ServiceRequestPublishedConsumer
         await FanOutToAreaProvidersAsync(message, ct);
         _logger.LogInformation(
             "SR commit {ServiceRequestId} sendToCommitMs={SendToCommitMs} publishedToCommitMs={PublishedToCommitMs} " +
-            "ownerLookupMs={OwnerLookupMs} ownerDispatchMs={OwnerDispatchMs} fanOutMs={FanOutMs}",
+            "ownerLookupMs={OwnerLookupMs} ownerDispatchMs={OwnerDispatchMs} fanOutMs={FanOutMs} " +
+            "commitTransitMs={CommitTransitMs} receiveToCommitMs={ReceiveToCommitMs}",
             message.ServiceRequestId, RequestTiming.Ms(sent, now), RequestTiming.Ms(message.PublishedAt, now),
             Stopwatch.GetElapsedTime(started, resolved).TotalMilliseconds,
             Stopwatch.GetElapsedTime(resolved, ownerDone).TotalMilliseconds,
-            Stopwatch.GetElapsedTime(ownerDone).TotalMilliseconds);
+            Stopwatch.GetElapsedTime(ownerDone).TotalMilliseconds, split.Transit, split.Pipeline);
     }
 
     private async Task FanOutToAreaProvidersAsync(ServiceRequestPublishedMessage message, CancellationToken ct)

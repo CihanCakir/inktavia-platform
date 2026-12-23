@@ -17,4 +17,15 @@ public static class RequestTiming
     public static double? Ms(DateTimeOffset? from, DateTimeOffset? to) =>
         from.HasValue && from.Value != default && to.HasValue && to.Value >= from.Value
             ? (to.Value - from.Value).TotalMilliseconds : null;
+
+    // ReceiveContext starts in the transport adapter. The residual includes network,
+    // broker wait, prefetch and any time before creation of that receive context.
+    public static (double? Transit, double? Pipeline) Split(
+        DateTimeOffset? sent, DateTimeOffset now, TimeSpan? elapsed)
+    {
+        if (elapsed is not { } duration || duration < TimeSpan.Zero) return (null, null);
+        var total = Ms(sent, now);
+        var pipeline = duration.TotalMilliseconds;
+        return (total >= pipeline ? total - pipeline : null, pipeline);
+    }
 }
