@@ -1,3 +1,4 @@
+using Aizen.Core.Infrastructure.Api;
 using Aizen.Core.Messagebus.Abstraction.Senders;
 using Aizen.Core.CQRS.Abstraction.Handler;
 using Aizen.Core.CQRS.Handler;
@@ -49,6 +50,37 @@ public sealed class PublicationPostgresTests
             ServiceRequestPriority.Normal, null, null, null, null, null, null, null, null, null);
         db.ServiceRequests.Add(entity);
         await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        // Exercise both compiled paths against the actual provider. Roll back the fixture edits
+        // before the existing CQRS rollback/commit assertions run on the same row.
+        await using (var tx = await db.Database.BeginTransactionAsync())
+        {
+            var repository = new ServiceRequestRepository(db);
+            var cities = Substitute.For<IServiceRequestReferenceDataRemoteCall>();
+            var preflight = new PublishCityPreflight(db, cities);
+            foreach (var city in new[] { "34", "35" })
+            {
+                var tracked = await repository.GetByIdAsync(entity.Id);
+                Assert.NotNull(tracked);
+                Assert.Same(tracked, Assert.Single(db.ServiceRequests.Local));
+                db.Entry(tracked).Property(x => x.LocationCityCode).CurrentValue = city;
+                await db.SaveChangesAsync();
+                db.ChangeTracker.Clear();
+                cities.GetCity("TR", city).Returns(new AizenApiResponse<SrCityValidationDto>(
+                    AizenResponseHeader.Success(), new SrCityValidationDto { CountryCode = "TR", CityCode = city, IsActive = true }));
+                await preflight.Handle(new PublishServiceRequestCommand(entity.Id),
+                    _ => Task.FromResult<UpdateServiceRequestResponse>(null!), default);
+                await cities.Received(1).GetCity("TR", city);
+                Assert.Empty(db.ChangeTracker.Entries());
+            }
+            var row = await repository.GetByIdAsync(entity.Id);
+            Assert.NotNull(row);
+            db.Entry(row).Property(x => x.IsDeleted).CurrentValue = true;
+            await db.SaveChangesAsync();
+            Assert.Null(await repository.GetByIdAsync(entity.Id));
+            await tx.RollbackAsync();
+        }
+        db.ChangeTracker.Clear();
         var live = Substitute.For<IRealtimePublisher>();
         bool premature = false;
         live.WhenForAnyArgs(x => x.PublishToUserAsync(default!, default!, default!, default))
