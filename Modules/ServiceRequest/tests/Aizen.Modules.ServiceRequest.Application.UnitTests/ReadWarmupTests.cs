@@ -26,11 +26,11 @@ public sealed class ReadWarmupTests
     {
         using var deadline = new CancellationTokenSource();
         if (detailFails)
-            _detail.GetByIdWithDetailsAsync(-1L, deadline.Token).Returns(Task.FromException<Aizen.Modules.ServiceRequest.Domain.Entities.ServiceRequest.ServiceRequestEntity?>(new InvalidOperationException()));
+            _detail.GetReadOnlyDetailAsync(-1L, deadline.Token).Returns(Task.FromException<Aizen.Modules.ServiceRequest.Domain.Entities.ServiceRequest.ServiceRequestEntity?>(new InvalidOperationException()));
         await Run(deadline.Token);
         Assert.Single(_detail.ReceivedCalls());
         Assert.Single(_lookup.ReceivedCalls());
-        await _detail.Received(1).GetByIdWithDetailsAsync(-1L, deadline.Token);
+        await _detail.Received(1).GetReadOnlyDetailAsync(-1L, deadline.Token);
         await _lookup.Received(1).GetByIdAsync(-1L, deadline.Token);
     }
 

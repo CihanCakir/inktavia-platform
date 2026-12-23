@@ -31,6 +31,7 @@ public sealed class GetAdminServiceRequestStatusBreakdownHandlerTests
         // ── unused ──────────────────────────────────────────────────────────────
         public Task<ServiceRequestEntity?> GetByIdAsync(long id, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<ServiceRequestEntity?> GetByIdWithDetailsAsync(long id, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<ServiceRequestEntity?> GetReadOnlyDetailAsync(long id, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<ServiceRequestEntity?> GetByCodeAsync(string requestCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<ServiceRequestEntity?> GetByExternalIdempotencyKeyAsync(Guid idempotencyKey, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<ServiceRequestEntity?> GetOldestOpenCargoDrySupplyAsync(long ownerUserId, long vesselId, string productCode, CancellationToken ct = default) => throw new NotImplementedException();

@@ -25,7 +25,13 @@ public sealed class ServiceRequestRepository : IServiceRequestRepository
         => _db.ServiceRequests.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, ct);
 
     public Task<ServiceRequestEntity?> GetByIdWithDetailsAsync(long id, CancellationToken ct = default)
-        => _db.ServiceRequests
+        => WithDetails(_db.ServiceRequests).FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, ct);
+
+    public Task<ServiceRequestEntity?> GetReadOnlyDetailAsync(long id, CancellationToken ct = default)
+        => WithDetails(_db.ServiceRequests.AsNoTracking()).FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, ct);
+
+    private static IQueryable<ServiceRequestEntity> WithDetails(IQueryable<ServiceRequestEntity> source)
+        => source
             .Include(x => x.Items)
             .Include(x => x.StatusHistory)
             .Include(x => x.Attachments)
@@ -34,8 +40,7 @@ public sealed class ServiceRequestRepository : IServiceRequestRepository
             .Include(x => x.Offers).ThenInclude(o => o.FxSnapshots)   // BE-S3 — offer-level frozen FX rate rows
             .Include(x => x.Assignment).ThenInclude(a => a!.WorkLogs)
             .Include(x => x.Completion)
-            .Include(x => x.Dispute)
-            .FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, ct);
+            .Include(x => x.Dispute);
 
     public Task<ServiceRequestEntity?> GetByCodeAsync(string requestCode, CancellationToken ct = default)
         => _db.ServiceRequests.FirstOrDefaultAsync(x => x.RequestCode == requestCode && !x.IsDeleted, ct);

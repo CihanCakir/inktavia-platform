@@ -13,6 +13,7 @@ public interface IServiceRequestRepository
 {
     Task<ServiceRequestEntity?> GetByIdAsync(long id, CancellationToken ct = default);
     Task<ServiceRequestEntity?> GetByIdWithDetailsAsync(long id, CancellationToken ct = default);
+    Task<ServiceRequestEntity?> GetReadOnlyDetailAsync(long id, CancellationToken ct = default);
     Task<ServiceRequestEntity?> GetByCodeAsync(string requestCode, CancellationToken ct = default);
 
     /// <summary>marine-intelligence/05 decision 6 — idempotent replay lookup for the internal create endpoint.</summary>
