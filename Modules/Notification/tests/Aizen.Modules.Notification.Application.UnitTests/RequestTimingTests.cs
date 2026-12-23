@@ -35,4 +35,16 @@ public class RequestTimingTests
         Assert.Null(RequestTiming.Ms(Start, null));
         Assert.Null(RequestTiming.Ms(null, Start));
     }
+
+    [Fact]
+    public void SeparatesReceivePipelineWithoutInferringMissingOrNegativeTransport()
+    {
+        var result = RequestTiming.Split(Start, Start.AddMilliseconds(100), TimeSpan.FromMilliseconds(17));
+        Assert.Equal(83d, result.Transit);
+        Assert.Equal(17d, result.Pipeline);
+        Assert.Null(RequestTiming.Split(null, Start, TimeSpan.FromMilliseconds(1)).Transit);
+        Assert.Null(RequestTiming.Split(Start, Start, TimeSpan.FromSeconds(1)).Transit);
+        Assert.Null(RequestTiming.Split(Start, Start, TimeSpan.FromSeconds(-1)).Pipeline);
+        Assert.Null(RequestTiming.Split(Start, Start, null).Transit);
+    }
 }

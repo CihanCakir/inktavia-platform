@@ -60,6 +60,9 @@ public sealed class PublicationTimingTests
             Assert.True(Assert.IsType<double>(prepare["PublishedToSendMs"]) >= 1900);
             Assert.True(Assert.IsType<double>(prepare["SendToPrepareMs"]) >= 0);
             Assert.True(Assert.IsType<double>(commit["SendToCommitMs"]) >= 0);
+            Assert.True(Assert.IsType<double>(prepare["ReceiveToPrepareMs"]) >= 0);
+            Assert.True(Assert.IsType<double>(commit["ReceiveToCommitMs"]) >= 0);
+            Assert.True(prepare.ContainsKey("PrepareTransitMs") && commit.ContainsKey("CommitTransitMs"));
             Assert.Equal(41L, commit["ServiceRequestId"]);
         }
         finally { await bus.StopAsync(); }
