@@ -47,7 +47,23 @@ public sealed class ServiceRequestPublishedConsumer
         return Task.FromResult(true);
     }
 
+    // Process-local overlap at commit entry, independent of prefetch and queued messages.
+    private static int _activeCommits;
+
     public override async Task ExecuteCommitMessage(ServiceRequestPublishedMessage message, CancellationToken ct)
+    {
+        var activeAtEntry = Interlocked.Increment(ref _activeCommits);
+        try
+        {
+            await DispatchAsync(message, ct, activeAtEntry);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _activeCommits);
+        }
+    }
+
+    private async Task DispatchAsync(ServiceRequestPublishedMessage message, CancellationToken ct, int activeAtEntry)
     {
         var now = DateTimeOffset.UtcNow;
         var sent = RequestTiming.Sent(_envelope, message.PublishedAt, now);
@@ -76,11 +92,12 @@ public sealed class ServiceRequestPublishedConsumer
         _logger.LogInformation(
             "SR commit {ServiceRequestId} sendToCommitMs={SendToCommitMs} publishedToCommitMs={PublishedToCommitMs} " +
             "ownerLookupMs={OwnerLookupMs} ownerDispatchMs={OwnerDispatchMs} fanOutMs={FanOutMs} " +
-            "commitTransitMs={CommitTransitMs} receiveToCommitMs={ReceiveToCommitMs}",
+            "commitTransitMs={CommitTransitMs} receiveToCommitMs={ReceiveToCommitMs} activeCommitsAtEntry={ActiveCommitsAtEntry} commitWorkMs={CommitWorkMs}",
             message.ServiceRequestId, RequestTiming.Ms(sent, now), RequestTiming.Ms(message.PublishedAt, now),
             Stopwatch.GetElapsedTime(started, resolved).TotalMilliseconds,
             Stopwatch.GetElapsedTime(resolved, ownerDone).TotalMilliseconds,
-            Stopwatch.GetElapsedTime(ownerDone).TotalMilliseconds, split.Transit, split.Pipeline);
+            Stopwatch.GetElapsedTime(ownerDone).TotalMilliseconds, split.Transit, split.Pipeline, activeAtEntry,
+            Stopwatch.GetElapsedTime(started).TotalMilliseconds);
     }
 
     private async Task FanOutToAreaProvidersAsync(ServiceRequestPublishedMessage message, CancellationToken ct)
