@@ -1,9 +1,8 @@
 using Aizen.Core.CQRS.Handler;
 using Aizen.Core.InfoAccessor.Abstraction;
 using Aizen.Core.Infrastructure.Exception;
-using Aizen.Core.Messagebus.Abstraction.Senders;
+using Aizen.Modules.ServiceRequest.Application.Publication;
 using Aizen.Modules.CargoDry.Abstraction.RemoteCall;
-using Aizen.Modules.ServiceRequest.Abstraction.Message;
 using Aizen.Modules.Payment.Abstraction;
 using Aizen.Modules.Payment.Abstraction.Model;
 using Aizen.Modules.Payment.Abstraction.RemoteCall;
@@ -13,7 +12,6 @@ using Aizen.Modules.ServiceRequest.Abstraction.Enum;
 using Aizen.Modules.ServiceRequest.Abstraction.RemoteCall;
 using Aizen.Modules.ServiceRequest.Abstraction.Response.ServiceRequest;
 using Aizen.Modules.ServiceRequest.Application.Common;
-using Aizen.Modules.ServiceRequest.Application.Realtime;
 using Aizen.Modules.ServiceRequest.Domain.Entities.ServiceRequest;
 using Aizen.Modules.ServiceRequest.Domain.Interface.Repository;
 using Aizen.Modules.ServiceRequest.Repository.Mapping;
@@ -26,31 +24,28 @@ public sealed class CreateServiceRequestCommandHandler : AizenCommandHandler<Cre
 {
     private readonly IServiceRequestRepository _repository;
     private readonly IAizenInfoAccessor _info;
-    private readonly ServiceRequestRealtimePublisher _realtimePublisher;
+    private readonly RequestPublication _publication;
     private readonly IServiceRequestReferenceDataRemoteCall _referenceData;
     private readonly ICargoDrySupplyRemoteCall _cargoDry;
     private readonly IPaymentModuleRemoteCall _payment;
     private readonly ServiceRequestDbContext _db;
-    private readonly IAizenMessagePublisher _messagePublisher;
 
     public CreateServiceRequestCommandHandler(
         IServiceRequestRepository repository,
         IAizenInfoAccessor info,
-        ServiceRequestRealtimePublisher realtimePublisher,
+        RequestPublication publication,
         IServiceRequestReferenceDataRemoteCall referenceData,
         ICargoDrySupplyRemoteCall cargoDry,
         IPaymentModuleRemoteCall payment,
-        ServiceRequestDbContext db,
-        IAizenMessagePublisher messagePublisher)
+        ServiceRequestDbContext db)
     {
         _repository = repository;
         _info = info;
-        _realtimePublisher = realtimePublisher;
+        _publication = publication;
         _referenceData = referenceData;
         _cargoDry = cargoDry;
         _payment = payment;
         _db = db;
-        _messagePublisher = messagePublisher;
     }
 
     public override async Task<CreateServiceRequestResponse?> Handle(CreateServiceRequestCommand request, CancellationToken cancellationToken)
@@ -149,30 +144,9 @@ public sealed class CreateServiceRequestCommandHandler : AizenCommandHandler<Cre
                 entity.Id, prevStatus, ServiceRequestStatus.Open,
                 "CargoDry order created + paid (escrow held); open to program providers", currentUserId, ServiceRequestActorType.Owner));
             _repository.Update(entity);
-
-            // Wave 4A — publish the same "now biddable" event a normal publish emits, so the existing region fan-out
-            // notifies eligible program providers AND the owner gets a "your order is live" notification. (The supply
-            // create path flips Draft→Open inline and previously emitted realtime only.)
-            await _messagePublisher.PublishAsync(new ServiceRequestPublishedMessage
-            {
-                ServiceRequestId    = entity.Id,
-                RequestCode         = entity.RequestCode,
-                Title               = entity.Title,
-                OwnerUserId         = entity.OwnerUserId,
-                ServiceCategoryCode = entity.ServiceCategoryCode,
-                Priority            = entity.Priority,
-                LocationCityCode    = entity.LocationCityCode,
-                LocationCountryCode = entity.LocationCountryCode,
-                LocationMarinaName  = entity.LocationMarinaName,
-                RequestedStartDate  = entity.RequestedStartDate,
-            }, cancellationToken);
         }
 
-        await _realtimePublisher.PublishAsync(
-            entity.Id, entity.RequestCode, currentUserId, null,
-            ServiceRequestRealtimeEventType.ServiceRequestCreated,
-            entity.ToDto(), currentUserId, ServiceRequestActorType.Owner, cancellationToken);
-
+        _publication.Stage(entity, currentUserId, ServiceRequestRealtimeEventType.ServiceRequestCreated, isCargoSupply);
         request.Timing?.EndHandler();
         return new CreateServiceRequestResponse(entity.ToDto());
     }

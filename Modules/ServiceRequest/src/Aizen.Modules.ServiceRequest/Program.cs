@@ -1,3 +1,4 @@
+using Aizen.Modules.ServiceRequest.Application.Publication;
 using Aizen.Core.Cache.Extension;
 using Aizen.Core.Data.Mongo.Extensions;
 using Aizen.Core.InfoAccessor.Abstraction;
@@ -68,6 +69,7 @@ builder.Services.AddScoped<Aizen.Modules.ServiceRequest.Application.Services.Fx.
 builder.Services.AddServiceRequestMockData(builder.Configuration);
 
 builder.Services.AddScoped<ServiceRequestRealtimePublisher>();
+builder.Services.AddRequestPublication();
 
 // marine-intelligence/05 decision 6 — the internal MI→SR create endpoint's caller secret. Empty by default:
 // the endpoint fails closed with 401 for every caller rather than ever accepting an unauthenticated write.

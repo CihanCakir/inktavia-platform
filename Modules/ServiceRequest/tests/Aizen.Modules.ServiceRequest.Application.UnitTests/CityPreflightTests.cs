@@ -51,8 +51,8 @@ public sealed class CityPreflightTests
         users.UserInfo.Returns(new AizenUserInfo { UserId = 7 });
         info.UserInfoAccessor.Returns(users);
         var handler = new CreateServiceRequestCommandHandler(new ServiceRequestRepository(db), info,
-            new(Substitute.For<IRealtimePublisher>()), _cities, Substitute.For<ICargoDrySupplyRemoteCall>(),
-            Substitute.For<IPaymentModuleRemoteCall>(), db, Substitute.For<IAizenMessagePublisher>());
+            new(db), _cities, Substitute.For<ICargoDrySupplyRemoteCall>(),
+            Substitute.For<IPaymentModuleRemoteCall>(), db);
         var pipeline = new CreateCityPreflight(_cities);
         var result = await pipeline.Handle(cmd, async ct =>
         {
