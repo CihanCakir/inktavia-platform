@@ -1,4 +1,5 @@
 using Aizen.Core.CQRS.Handler;
+using Aizen.Modules.ServiceRequest.Application.Publication;
 using Aizen.Core.InfoAccessor.Abstraction;
 using Aizen.Core.Messagebus.Abstraction.Senders;
 using Aizen.Modules.ServiceRequest.Abstraction.Enum;
@@ -18,10 +19,12 @@ public sealed class CancelServiceRequestCommandHandler : AizenCommandHandler<Can
     private readonly IServiceRequestRepository _repository;
     private readonly IAizenInfoAccessor _info;
     private readonly ServiceRequestRealtimePublisher _realtimePublisher;
+    private readonly RequestPublication _publication;
     private readonly IAizenMessagePublisher _messagePublisher;
 
-    public CancelServiceRequestCommandHandler(IServiceRequestRepository repository, IAizenInfoAccessor info, ServiceRequestRealtimePublisher realtimePublisher, IAizenMessagePublisher messagePublisher)
+    public CancelServiceRequestCommandHandler(IServiceRequestRepository repository, IAizenInfoAccessor info, ServiceRequestRealtimePublisher realtimePublisher, IAizenMessagePublisher messagePublisher, RequestPublication publication)
     {
+        _publication = publication;
         _repository = repository; _info = info; _realtimePublisher = realtimePublisher; _messagePublisher = messagePublisher;
     }
 
@@ -67,9 +70,19 @@ public sealed class CancelServiceRequestCommandHandler : AizenCommandHandler<Can
         entity.AddStatusHistory(history);
         // GetByIdAsync tracks this aggregate. Let EF persist only changed properties and the new history.
 
-        await _realtimePublisher.PublishAsync(entity.Id, entity.RequestCode, entity.OwnerUserId, null,
-            ServiceRequestRealtimeEventType.ServiceRequestStatusChanged,
-            entity.ToDto(), currentUserId, ServiceRequestActorType.Owner, cancellationToken);
+        // The status refresh is best effort. For normal owner cancellations, don't
+        // keep the write connection while waiting for the group and user broadcasts.
+        // Preserve the existing CargoDry and back-office flows and the business event.
+        if (request.RequireOwner && entity.CargoDryProductCode is null)
+        {
+            _publication.Stage(entity, currentUserId, ServiceRequestRealtimeEventType.ServiceRequestStatusChanged, announce: false);
+        }
+        else
+        {
+            await _realtimePublisher.PublishAsync(entity.Id, entity.RequestCode, entity.OwnerUserId, null,
+                ServiceRequestRealtimeEventType.ServiceRequestStatusChanged,
+                entity.ToDto(), currentUserId, ServiceRequestActorType.Owner, cancellationToken);
+        }
 
         await _messagePublisher.PublishAsync(new ServiceRequestCancelledMessage
         {

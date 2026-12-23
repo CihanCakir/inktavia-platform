@@ -7,11 +7,16 @@ using Aizen.Modules.ServiceRequest.Application.Command.ServiceRequest;
 using Aizen.Modules.ServiceRequest.Domain.Entities.ServiceRequest;
 using Aizen.Modules.ServiceRequest.Domain.Interface.Repository;
 using NSubstitute;
+using Aizen.Modules.ServiceRequest.Repository.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace Aizen.Modules.ServiceRequest.Application.UnitTests;
 
-public sealed class CancelAccessTests
+public sealed class CancelAccessTests : IDisposable
 {
+    private readonly ServiceRequestDbContext _db = new(new DbContextOptionsBuilder<ServiceRequestDbContext>()
+        .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+    public void Dispose() => _db.Dispose();
     private readonly IServiceRequestRepository _repository = Substitute.For<IServiceRequestRepository>();
     private readonly IAizenMessagePublisher _bus = Substitute.For<IAizenMessagePublisher>();
     private readonly IRealtimePublisher _live = Substitute.For<IRealtimePublisher>();
@@ -22,7 +27,7 @@ public sealed class CancelAccessTests
         var users = Substitute.For<IAizenUserInfoAccessor>();
         users.UserInfo.Returns(new AizenUserInfo { UserId = userId });
         info.UserInfoAccessor.Returns(users);
-        return new(_repository, info, new(_live), _bus);
+        return new(_repository, info, new(_live), _bus, new(_db));
     }
 
     private ServiceRequestEntity Seed()
@@ -70,5 +75,6 @@ public sealed class CancelAccessTests
         await _repository.Received(1).GetByIdAsync(42, Arg.Any<CancellationToken>());
         _repository.DidNotReceive().Update(entity);
         Assert.Single(_bus.ReceivedCalls());
+        Assert.Empty(_live.ReceivedCalls());
     }
 }

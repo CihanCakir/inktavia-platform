@@ -1,3 +1,4 @@
+using Aizen.Core.Messagebus.Abstraction.Senders;
 using Aizen.Core.CQRS.Abstraction.Handler;
 using Aizen.Core.CQRS.Handler;
 using Aizen.Core.InfoAccessor.Abstraction;
@@ -75,6 +76,8 @@ public sealed class PublicationPostgresTests
         });
         services.AddSingleton(uow);
         services.AddScoped<IRequestHandler<PublishServiceRequestCommand,UpdateServiceRequestResponse>, PublishServiceRequestCommandHandler>();
+        services.AddSingleton(Substitute.For<IAizenMessagePublisher>());
+        services.AddScoped<IRequestHandler<CancelServiceRequestCommand,CancelServiceRequestResponse>, CancelServiceRequestCommandHandler>();
         var decorator = typeof(AizenCommandHandler<,>).Assembly.GetType("Aizen.Core.CQRS.Decorator.AizenCommandHandlerDecorator`2", true)!;
         services.Decorate(typeof(IRequestHandler<,>), decorator);
         await using var provider = services.BuildServiceProvider();
@@ -90,6 +93,22 @@ public sealed class PublicationPostgresTests
         Assert.Equal(2, live.ReceivedCalls().Count());
         Assert.False(premature);
         Assert.Equal(ServiceRequestStatus.Open, (await db.ServiceRequests.AsNoTracking().SingleAsync()).Status);
+        // The cancellation SignalR refresh must run after commit, never on rollback.
+        live.ClearReceivedCalls();
+        db.ChangeTracker.Clear();
+        fail = true;
+        CancelServiceRequestCommand Cancel() => new(entity.Id, new() { Reason = "test" }) { RequireOwner = true };
+        await Assert.ThrowsAsync<IOException>(() => sender.Send(Cancel()));
+        Assert.Empty(live.ReceivedCalls());
+        db.ChangeTracker.Clear();
+        Assert.Equal(ServiceRequestStatus.Open, (await db.ServiceRequests.AsNoTracking().SingleAsync()).Status);
+        fail = false;
+        await sender.Send(Cancel());
+        Assert.False(premature);
+        Assert.Equal(2, live.ReceivedCalls().Count());
+        Assert.Equal(ServiceRequestStatus.Cancelled, (await db.ServiceRequests.AsNoTracking().SingleAsync()).Status);
+        Assert.Single(await db.Set<PublishedRequestOutbox>().ToListAsync());
+
         var transport = Substitute.For<IPublicationTransport>();
         async Task<int> Drain()
         {

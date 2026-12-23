@@ -40,7 +40,7 @@ public sealed class TrackedWriteTests
             await new PublishServiceRequestCommandHandler(repo, info, new(db),
                 Substitute.For<IServiceRequestReferenceDataRemoteCall>()).Handle(new(entity.Id), default);
         else
-            await new CancelServiceRequestCommandHandler(repo, info, new(live), bus)
+            await new CancelServiceRequestCommandHandler(repo, info, new(live), bus, new(db))
                 .Handle(new(entity.Id, new() { Reason = "test" }) { RequireOwner = true }, default);
 
         var entry = Assert.Single(db.ChangeTracker.Entries<ServiceRequestEntity>());
