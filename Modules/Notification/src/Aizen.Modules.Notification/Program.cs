@@ -1,3 +1,4 @@
+using Aizen.Modules.Notification.Consumers.ServiceRequest;
 using Aizen.Core.Cache.Extension;
 using Aizen.Core.InfoAccessor.Abstraction;
 using Aizen.Core.Infrastructure.UnitOfWork.Extension;
@@ -36,6 +37,9 @@ var signalRRedisConn = builder.Configuration["Realtime:SignalR:RedisConnectionSt
 if (!string.IsNullOrWhiteSpace(signalRRedisConn))
     signalRBuilder.AddStackExchangeRedis(signalRRedisConn);
 builder.Services.AddScoped<IInAppNotificationPusher, NotificationHubPusher>();
+
+RequestDeliveryLimits.Register(builder.Services, builder.Configuration,
+    () => File.ReadAllText("/var/run/secrets/kubernetes.io/serviceaccount/namespace"));
 
 var app = builder.Build();
 
