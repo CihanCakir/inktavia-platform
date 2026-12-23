@@ -1,3 +1,6 @@
+using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Aizen.Core.EFCore;
 using Aizen.Modules.ServiceRequest.Domain.Entities.Assignment;
 using Aizen.Modules.ServiceRequest.Domain.Entities.ChangeOrder;
@@ -12,6 +15,8 @@ using Aizen.Modules.ServiceRequest.Domain.Entities.Catalog;
 using Aizen.Modules.ServiceRequest.Domain.Entities.Pricing;
 using Aizen.Modules.ServiceRequest.Domain.Entities.WorkPhase;
 using Microsoft.EntityFrameworkCore;
+
+[assembly: InternalsVisibleTo("Aizen.Modules.ServiceRequest.Application.UnitTests")]
 
 namespace Aizen.Modules.ServiceRequest.Repository.Persistence;
 
@@ -73,17 +78,36 @@ public sealed class ServiceRequestDbContext : AizenDbContext
         return base.SaveChanges();
     }
 
+    // Cache immutable property metadata per EF type, never DbContext, entries or entity values.
+    private static readonly ConditionalWeakTable<IEntityType, IProperty[]> DateProperties = new();
+
     private void NormalizeDateTimeProperties()
     {
         foreach (var entry in ChangeTracker.Entries())
         {
             if (entry.State is not (EntityState.Added or EntityState.Modified))
                 continue;
-            foreach (var property in entry.Properties)
+            // Avoid allocating a PropertyEntry and boxing the value of every scalar on each save.
+            var fields = DateProperties.GetValue(entry.Metadata, static type => type.GetProperties()
+                .Where(p => p.ClrType == typeof(DateTime) || p.ClrType == typeof(DateTime?))
+                .ToArray());
+            foreach (var field in fields)
             {
+                var property = entry.Property(field);
                 if (property.CurrentValue is DateTime dt && dt.Kind == DateTimeKind.Local)
-                    property.CurrentValue = dt.ToUniversalTime();
+                    SetUtc(property, dt.ToUniversalTime());
             }
         }
+    }
+
+    internal static void SetUtc(PropertyEntry property, DateTime utc)
+    {
+        property.CurrentValue = utc;
+        // EF compares ticks only. On UTC hosts the CLR setter can be skipped for
+        // a Kind-only correction. No persisted ticks changed in that case.
+        if (property.CurrentValue is DateTime { Kind: DateTimeKind.Local } current
+            && current.Ticks == utc.Ticks && !property.Metadata.IsIndexerProperty()
+            && property.Metadata.PropertyInfo is { CanWrite: true } member)
+            member.SetValue(property.EntityEntry.Entity, utc);
     }
 }
