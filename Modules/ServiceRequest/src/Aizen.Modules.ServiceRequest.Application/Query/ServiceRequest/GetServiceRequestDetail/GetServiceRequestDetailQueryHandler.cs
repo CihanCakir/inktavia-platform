@@ -16,7 +16,7 @@ public sealed class GetServiceRequestDetailQueryHandler : AizenQueryHandler<GetS
 
     public override async Task<GetServiceRequestDetailResponse> Handle(GetServiceRequestDetailQuery request, CancellationToken cancellationToken)
     {
-        var entity = await _repository.GetByIdWithDetailsAsync(request.ServiceRequestId, cancellationToken)
+        var entity = await _repository.GetReadOnlyDetailAsync(request.ServiceRequestId, cancellationToken)
             ?? throw new InvalidOperationException($"ServiceRequest {request.ServiceRequestId} not found.");
 
         var detail = entity.ToDetailDto();

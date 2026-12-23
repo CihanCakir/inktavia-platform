@@ -10,7 +10,7 @@ public static class ServiceRequestReadWarmup
     {
         // Keep the original detail read first. Publish and Cancel use a separate tracked query.
         const long nonGeneratedId = -1L;
-        await Prime("detail", r => r.GetByIdWithDetailsAsync(nonGeneratedId, deadline));
+        await Prime("detail", r => r.GetReadOnlyDetailAsync(nonGeneratedId, deadline));
         await Prime("lookup", r => r.GetByIdAsync(nonGeneratedId, deadline));
 
         async Task Prime(string name, Func<IServiceRequestRepository, Task> read)
