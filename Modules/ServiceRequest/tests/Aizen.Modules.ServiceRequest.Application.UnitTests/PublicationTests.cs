@@ -126,4 +126,79 @@ public sealed class PublicationTests
         Assert.Equal(0, await batch.DrainAsync(default));
         Assert.Equal(9999, (await rows.AsNoTracking().SingleAsync()).AvailableUtc.Year);
     }
+
+    [Fact]
+    public async Task BoundedDispatchIsolatesFailedRowsAndDoesNotHoldAnOpenTransaction()
+    {
+        await using var db = await Open();
+        for (var i = 1; i <= 12; i++)
+            db.Set<PublishedRequestOutbox>().Add(new() { Payload = "{\"ServiceRequestId\":" + i + "}" });
+        await db.SaveChangesAsync();
+        var sender = new BarrierTransport();
+        var batch = new PublicationBatch(db, sender, NullLogger<PublicationBatch>.Instance);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var drain = batch.DrainAsync(limit.Token);
+        try
+        {
+            await sender.Four.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.Null(db.Database.CurrentTransaction);
+            Assert.Equal(4, sender.Active);
+        }
+        finally { sender.Go.TrySetResult(); await drain; }
+        Assert.Equal(12, await drain);
+        Assert.Equal(12, sender.Calls.Distinct().Count());
+        Assert.InRange(sender.Peak, 1, 4);
+        var deferred = await db.Set<PublishedRequestOutbox>().AsNoTracking().SingleAsync();
+        Assert.Equal(sender.Failed, deferred.EventId);
+        Assert.Equal(1, deferred.Attempts);
+    }
+
+    [Fact]
+    public async Task RepeatedRequestInOneClaimIsSentSeriallyInDueOrder()
+    {
+        await using var db = await Open();
+        var sender = new BarrierTransport();
+        var now = DateTime.UtcNow;
+        PublishedRequestOutbox Row(int age) => new()
+        {
+            Payload = "{\"ServiceRequestId\":7}", AvailableUtc = now.AddSeconds(-age)
+        };
+        var first = Row(10);
+        var second = Row(5);
+        db.AddRange(second, first);
+        await db.SaveChangesAsync();
+        sender.Go.SetResult();
+        sender.SkipFailure = true;
+        var batch = new PublicationBatch(db, sender, NullLogger<PublicationBatch>.Instance);
+        Assert.Equal(2, await batch.DrainAsync(default));
+        Assert.Equal(new[] { first.EventId, second.EventId }, sender.Calls);
+        Assert.Equal(1, sender.Peak);
+    }
+
+    private sealed class BarrierTransport : IPublicationTransport
+    {
+        public readonly TaskCompletionSource Four = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Go = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly List<Guid> Calls = [];
+        public int Active, Peak;
+        public Guid Failed;
+        public bool SkipFailure;
+        public async Task SendAsync(Guid id, ServiceRequestPublishedMessage message, CancellationToken ct)
+        {
+            lock (Calls)
+            {
+                Calls.Add(id);
+                if (Calls.Count == 1) Failed = id;
+                Peak = Math.Max(Peak, ++Active);
+                if (Active == 4) Four.TrySetResult();
+            }
+            try
+            {
+                await Go.Task.WaitAsync(ct);
+                await Task.Yield();
+                if (!SkipFailure && id == Failed) throw new IOException();
+            }
+            finally { lock (Calls) Active--; }
+        }
+    }
 }

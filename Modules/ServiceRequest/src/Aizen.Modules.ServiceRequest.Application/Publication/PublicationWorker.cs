@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Threading.Channels;
 using Aizen.Core.Messagebus.Abstraction.Messages;
@@ -29,7 +30,7 @@ public interface IPublicationTransport
     Task SendAsync(Guid id, ServiceRequestPublishedMessage message, CancellationToken ct);
 }
 
-public sealed class PublicationTransport(IPublishEndpoint endpoint) : IPublicationTransport
+public sealed class PublicationTransport(IBus endpoint) : IPublicationTransport
 {
     public Task SendAsync(Guid id, ServiceRequestPublishedMessage message, CancellationToken ct)
         => endpoint.Publish(new AizenPrepareMessage<ServiceRequestPublishedMessage>
@@ -46,10 +47,11 @@ public sealed class PublicationBatch(ServiceRequestDbContext db, IPublicationTra
         if (db.Database.CurrentTransaction != null) throw new InvalidOperationException("Use an independent scope");
         var rows = db.Set<PublishedRequestOutbox>();
         var now = DateTime.UtcNow;
-        var ids = await rows.AsNoTracking().Where(x => x.AvailableUtc <= now)
+        var due = await rows.AsNoTracking().Where(x => x.AvailableUtc <= now)
             .OrderBy(x => x.AvailableUtc).ThenBy(x => x.EventId)
-            .Select(x => x.EventId).Take(12).ToArrayAsync(ct);
-        if (ids.Length == 0) return 0;
+            .Select(x => new { x.EventId, x.AvailableUtc, x.Attempts }).Take(12).ToArrayAsync(ct);
+        if (due.Length == 0) return 0;
+        var ids = due.Select(x => x.EventId).ToArray();
         var token = Guid.NewGuid();
         var expires = DateTime.UtcNow.AddMinutes(2);
         var count = await rows.Where(x => ids.Contains(x.EventId) && x.AvailableUtc <= now)
@@ -58,23 +60,30 @@ public sealed class PublicationBatch(ServiceRequestDbContext db, IPublicationTra
         if (count == 0) return 0;
         var owned = rows.Where(x => ids.Contains(x.EventId) && x.Lease == token);
         var sent = new List<Guid>();
-        foreach (var row in await owned.AsNoTracking().ToListAsync(ct))
+        var claimed = DateTime.UtcNow;
+        var batch = (await owned.AsNoTracking().ToListAsync(ct))
+            .OrderBy(x => Array.IndexOf(ids, x.EventId)).ToArray();
+        var decoded = batch.ToDictionary(x => x.EventId, Decode);
+        // Keep the original due order inside a claim when the same request occurs twice.
+        // Independent claims and future retries still have at-least-once semantics.
+        var distinctRequests = decoded.Values.Select(m => m?.ServiceRequestId).Distinct().Count();
+        var width = distinctRequests == batch.Length && decoded.Values.All(m => m?.ServiceRequestId > 0) ? 4 : 1;
+        // Bound the number of outstanding broker confirmations. Only the bus is shared.
+        // All EF operations, including retry scheduling, remain on the calling thread.
+        foreach (var group in batch.Chunk(width))
         {
             ct.ThrowIfCancellationRequested();
             if (DateTime.UtcNow >= expires.AddSeconds(-10)) break;
-            try
+            var outcomes = await Task.WhenAll(group.Select(Publish));
+            foreach (var (row, error) in outcomes)
             {
-                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                deadline.CancelAfter(TimeSpan.FromSeconds(5));
-                var payload = JsonSerializer.Deserialize<ServiceRequestPublishedMessage>(row.Payload)
-                    ?? throw new JsonException();
-                await transport.SendAsync(row.EventId, payload, deadline.Token);
-                sent.Add(row.EventId);
-            }
-            catch (Exception ex) when (!ct.IsCancellationRequested)
-            {
-                logger.LogError("SR outbox delivery deferred ({Kind}), attempt {Attempt}", ex.GetType().Name, row.Attempts);
-                var quarantine = row.Attempts >= 8 || ex is JsonException;
+                if (error == null)
+                {
+                    sent.Add(row.EventId);
+                    continue;
+                }
+                logger.LogError("SR outbox delivery deferred ({Kind}), attempt {Attempt}", error.GetType().Name, row.Attempts);
+                var quarantine = row.Attempts >= 8 || error is JsonException;
                 if (quarantine)
                     logger.LogCritical("SR publication quarantined after {Attempt} attempts. Inspect the outbox.", row.Attempts);
                 var retry = quarantine ? DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc)
@@ -82,6 +91,37 @@ public sealed class PublicationBatch(ServiceRequestDbContext db, IPublicationTra
                 await owned.Where(x => x.EventId == row.EventId)
                     .ExecuteUpdateAsync(set => set.SetProperty(x => x.AvailableUtc, retry), ct);
             }
+        }
+
+        static ServiceRequestPublishedMessage? Decode(PublishedRequestOutbox row)
+        {
+            try { return JsonSerializer.Deserialize<ServiceRequestPublishedMessage>(row.Payload); }
+            catch (JsonException) { return null; }
+        }
+
+        async Task<(PublishedRequestOutbox Row, Exception? Error)> Publish(PublishedRequestOutbox row)
+        {
+            try
+            {
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                deadline.CancelAfter(TimeSpan.FromSeconds(5));
+                var payload = decoded[row.EventId]
+                    ?? throw new JsonException();
+                var started = DateTime.UtcNow;
+                var timer = Stopwatch.GetTimestamp();
+                await transport.SendAsync(row.EventId, payload, deadline.Token);
+                var elapsed = Stopwatch.GetElapsedTime(timer).TotalMilliseconds;
+                var candidate = due.Single(x => x.EventId == row.EventId);
+                // First availability includes transaction commit. Retries start at the next eligible instant.
+                double? wait = candidate.Attempts + 1 == row.Attempts && claimed >= candidate.AvailableUtc
+                    ? (claimed - candidate.AvailableUtc).TotalMilliseconds : null;
+                logger.LogInformation(
+                    "SR outbox {ServiceRequestId} attempt={Attempt} stageToClaimMs={StageToClaimMs} retryReadyToClaimMs={RetryReadyToClaimMs} claimToSendMs={ClaimToSendMs} publishAwaitMs={PublishAwaitMs}",
+                    payload.ServiceRequestId, row.Attempts, row.Attempts == 1 ? wait : null, row.Attempts > 1 ? wait : null,
+                    started >= claimed ? (started - claimed).TotalMilliseconds : (double?)null, elapsed);
+                return (row, null);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested) { return (row, ex); }
         }
         if (sent.Count > 0)
             await owned.Where(x => sent.Contains(x.EventId)).ExecuteDeleteAsync(ct);
