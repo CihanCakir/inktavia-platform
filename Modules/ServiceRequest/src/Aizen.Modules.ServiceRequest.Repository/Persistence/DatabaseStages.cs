@@ -29,6 +29,19 @@ public sealed class DatabaseStages
     public double HeldMs { get; private set; }
     public double CommandMs { get; private set; }
 
+    // Work intervals are attributed only to a successfully committed explicit async
+    // transaction with at least one completed save. SaveMs and CommandMs can overlap.
+    public int EmptySaves { get; private set; }
+    public int SavedEntries { get; private set; }
+    public int MeasuredTransactions { get; private set; }
+    public double BeforeSaveMs { get; private set; }
+    public double BetweenSavesMs { get; private set; }
+    public double AfterSaveMs { get; private set; }
+    public double ReleaseMs { get; private set; }
+    private Guid? _transaction;
+    private long _began, _lastSaved, _commitStart, _commitEnd;
+    private double _before, _between;
+
     internal IInterceptor[] Interceptors() => [new Connections(this), new Commands(this), new Transactions(this), new Writes(this)];
 
     private sealed class Connections(DatabaseStages stages) : DbConnectionInterceptor
@@ -48,23 +61,28 @@ public sealed class DatabaseStages
         }
 
         public override void ConnectionClosed(DbConnection connection, ConnectionEndEventData eventData)
-        {
-            if (ReferenceEquals(stages._candidate, connection))
-                stages._candidate = null;
-            _opened = null;
-        }
+            => Close(connection);
 
         public override Task ConnectionClosedAsync(DbConnection connection, ConnectionEndEventData eventData)
         {
+            Close(connection);
+            return Task.CompletedTask;
+        }
+
+        private void Close(DbConnection connection)
+        {
             if (ReferenceEquals(stages._candidate, connection))
                 stages._candidate = null;
+            stages._transaction = null;
+            if (stages._commitEnd != 0 && _opened.HasValue)
+                stages.ReleaseMs += Stopwatch.GetElapsedTime(stages._commitEnd).TotalMilliseconds;
+            stages._commitEnd = 0;
             if (_opened is long opened)
             {
                 stages.HeldMs += Stopwatch.GetElapsedTime(opened).TotalMilliseconds;
                 stages.CloseCount++;
                 _opened = null;
             }
-            return Task.CompletedTask;
         }
     }
 
@@ -102,6 +120,10 @@ public sealed class DatabaseStages
                 stages.TransactionLeaseOpenMs += stages._candidateMs;
                 stages._candidate = null;
             }
+            stages._transaction = eventData.TransactionId;
+            stages._began = Stopwatch.GetTimestamp();
+            stages._before = stages._between = 0;
+            stages._lastSaved = stages._commitStart = stages._commitEnd = 0;
             stages.BeginCount++;
             stages.BeginMs += eventData.Duration.TotalMilliseconds;
             return ValueTask.FromResult(result);
@@ -114,9 +136,26 @@ public sealed class DatabaseStages
             return Task.CompletedTask;
         }
 
+        public override ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction,
+            TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
+        {
+            stages._commitStart = Stopwatch.GetTimestamp();
+            return ValueTask.FromResult(result);
+        }
+
         public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
             CancellationToken cancellationToken = default)
         {
+            if (stages._transaction == eventData.TransactionId && stages._lastSaved != 0 &&
+                stages._commitStart >= stages._lastSaved)
+            {
+                stages.BeforeSaveMs += stages._before;
+                stages.BetweenSavesMs += stages._between;
+                stages.AfterSaveMs += Stopwatch.GetElapsedTime(stages._lastSaved, stages._commitStart).TotalMilliseconds;
+                stages.MeasuredTransactions++;
+            }
+            stages._transaction = null;
+            stages._commitEnd = Stopwatch.GetTimestamp();
             stages.CommitCount++;
             stages.CommitMs += eventData.Duration.TotalMilliseconds;
             return Task.CompletedTask;
@@ -136,6 +175,17 @@ public sealed class DatabaseStages
         public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result,
             CancellationToken cancellationToken = default)
         {
+            if (stages._transaction is Guid tx && eventData.Context?.Database.CurrentTransaction?.TransactionId == tx &&
+                _start >= stages._began)
+            {
+                if (stages._lastSaved == 0)
+                    stages._before = Stopwatch.GetElapsedTime(stages._began, _start).TotalMilliseconds;
+                else
+                    stages._between += Stopwatch.GetElapsedTime(stages._lastSaved, _start).TotalMilliseconds;
+                stages._lastSaved = Stopwatch.GetTimestamp();
+            }
+            if (result == 0) stages.EmptySaves++;
+            stages.SavedEntries += result;
             stages.SaveCount++;
             stages.SaveMs += Stopwatch.GetElapsedTime(_start).TotalMilliseconds;
             return ValueTask.FromResult(result);

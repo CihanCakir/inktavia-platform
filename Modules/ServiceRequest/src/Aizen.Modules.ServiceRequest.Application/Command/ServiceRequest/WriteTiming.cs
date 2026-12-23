@@ -25,13 +25,17 @@ public sealed class WriteTiming
             "dbOpenMs={DbOpenMs} dbBeginMs={DbBeginMs} dbSaveMs={DbSaveMs} dbCommitMs={DbCommitMs} " +
             "opens={OpenCount} begins={BeginCount} saves={SaveCount} commits={CommitCount} " +
             "dbHeldMs={DbHeldMs} closes={CloseCount} dbCommandMs={DbCommandMs} commands={CommandCount} " +
-            "dbTxnLeaseOpenMs={DbTxnLeaseOpenMs} dbTxnLeases={DbTxnLeases} savepoints={Savepoints}",
+            "dbTxnLeaseOpenMs={DbTxnLeaseOpenMs} dbTxnLeases={DbTxnLeases} savepoints={Savepoints} " +
+            "dbMeasuredTx={DbMeasuredTx} dbBeforeSaveMs={DbBeforeSaveMs} dbBetweenSavesMs={DbBetweenSavesMs} " +
+            "dbAfterSaveMs={DbAfterSaveMs} dbReleaseMs={DbReleaseMs} dbEmptySaves={DbEmptySaves} dbSavedEntries={DbSavedEntries}",
             operation, Activity.Current?.TraceId.ToString(), Ms(_start, end), Ms(_start, _handler),
             Ms(_handler, _validated), Ms(_validated, _done), Ms(_saving, _saved), Ms(_done, end),
             Math.Round(db.OpenMs, 2), Math.Round(db.BeginMs, 2), Math.Round(db.SaveMs, 2), Math.Round(db.CommitMs, 2),
             db.OpenCount, db.BeginCount, db.SaveCount, db.CommitCount,
             Math.Round(db.HeldMs, 2), db.CloseCount, Math.Round(db.CommandMs, 2), db.CommandCount,
-            Math.Round(db.TransactionLeaseOpenMs, 2), db.TransactionLeaseCount, db.SavepointCount);
+            Math.Round(db.TransactionLeaseOpenMs, 2), db.TransactionLeaseCount, db.SavepointCount,
+            db.MeasuredTransactions, Math.Round(db.BeforeSaveMs, 2), Math.Round(db.BetweenSavesMs, 2),
+            Math.Round(db.AfterSaveMs, 2), Math.Round(db.ReleaseMs, 2), db.EmptySaves, db.SavedEntries);
     }
 
     private static double Ms(long from, long to) => Math.Round(Stopwatch.GetElapsedTime(from, to).TotalMilliseconds, 2);
