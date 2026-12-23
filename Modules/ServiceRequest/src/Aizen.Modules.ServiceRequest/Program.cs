@@ -36,6 +36,18 @@ builder.Services.AddServiceRequestServices();
 builder.Services.AddScoped<MediatR.IPipelineBehavior<
     Aizen.Modules.ServiceRequest.Application.Command.ServiceRequest.CreateServiceRequestCommand,
     Aizen.Modules.ServiceRequest.Abstraction.Response.ServiceRequest.CreateServiceRequestResponse>,
+    Aizen.Modules.ServiceRequest.Application.Command.ServiceRequest.WriteBoundary<
+        Aizen.Modules.ServiceRequest.Application.Command.ServiceRequest.CreateServiceRequestCommand,
+        Aizen.Modules.ServiceRequest.Abstraction.Response.ServiceRequest.CreateServiceRequestResponse>>();
+builder.Services.AddScoped<MediatR.IPipelineBehavior<
+    Aizen.Modules.ServiceRequest.Application.Command.ServiceRequest.PublishServiceRequestCommand,
+    Aizen.Modules.ServiceRequest.Abstraction.Response.ServiceRequest.UpdateServiceRequestResponse>,
+    Aizen.Modules.ServiceRequest.Application.Command.ServiceRequest.WriteBoundary<
+        Aizen.Modules.ServiceRequest.Application.Command.ServiceRequest.PublishServiceRequestCommand,
+        Aizen.Modules.ServiceRequest.Abstraction.Response.ServiceRequest.UpdateServiceRequestResponse>>();
+builder.Services.AddScoped<MediatR.IPipelineBehavior<
+    Aizen.Modules.ServiceRequest.Application.Command.ServiceRequest.CreateServiceRequestCommand,
+    Aizen.Modules.ServiceRequest.Abstraction.Response.ServiceRequest.CreateServiceRequestResponse>,
     Aizen.Modules.ServiceRequest.Application.Command.ServiceRequest.CreateCityPreflight>();
 builder.Services.AddScoped<MediatR.IPipelineBehavior<
     Aizen.Modules.ServiceRequest.Application.Command.ServiceRequest.PublishServiceRequestCommand,
