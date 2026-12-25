@@ -59,7 +59,9 @@ spec:
     # yerken node toplamı ~2,2 çekirdekti; limitler +3,55 CPU dağıtıldı (identity 2000m,
     # vessel/SR 1000m, cargodry/referencedata 750m). Tavan gerçek darboğazdı, donanım değil.
     limits.memory: 8Gi
-    limits.cpu: "18"
+    # Dev'de normal limit toplamı 20,05 CPU. SR ve Notification birlikte
+    # yenilenirken 22,55 CPU ölçüldü. Mevcut dev-cap tavanını koru.
+    limits.cpu: "28"
     pods: "32"
 ---
 apiVersion: v1
